@@ -1,0 +1,513 @@
+# Módulo 9: Reportes Externos — Flujos, Interfaces y Mapeo Supabase
+
+> Spec fuente: [09-reportes-externos.md](09-reportes-externos.md)
+> **Tablas BD del Módulo 9:** [report_labels](BD/report_labels.md) · [scraped_reports](BD/scraped_reports.md) · [scraped_report_labels](BD/scraped_report_labels.md) · [scraper_runs](BD/scraper_runs.md) · [scraper_state](BD/scraper_state.md) · [report_settings](BD/report_settings.md) — **compartidas:** [audit_log](BD/audit_log.md) (module `configuration`) · [users](BD/users.md) (usuario sistema) · [user_roles](BD/users.md) (verificación admin) — **referenciadas (otros módulos):** [damage_reports](BD/damage_reports.md) (F9.3 export) · [work_orders](BD/work_orders.md) (KPI ots_by_origin)
+> **Aplicación:** el módulo vive en `apps/dashboard` (proyecto Vercel aparte, login del CMMS) — apps/web no cambia.
+
+```xml
+<module id="9" name="Reportes Externos — Flujos">
+
+  <decisions_taken>
+    <note>Las decisiones 9.1–9.10 (integración scrape, semilla de 100,
+      multi-etiqueta con todos etiquetados, CRUD de etiquetas, export
+      manual con opción B, login del tablero vía CMMS, email semanal con
+      destinatarios en Configuración, infra $0, usuario sistema,
+      auditoría) están en la spec:
+      [09-reportes-externos.md](09-reportes-externos.md). Aquí solo se
+      registran las resueltas al detallar flujos e interfaces:</note>
+    <decision n="9.11">DRILL-DOWN DE ESTADÍSTICAS = NAVEGA AL EXPLORADOR
+      CON FILTROS PRECARGADOS (user: "si deseo filtrar todos los elementos
+      de una etiqueta?"): clic en un conteo/tendencia de V9.3 abre V9.4 ya
+      filtrado (etiqueta / rango / estado) en vez de un modal duplicado —
+      una sola implementación de listado filtrado y paginado.</decision>
+    <decision n="9.12">TARJETAS EXPORTADAS SALEN DE "REPORTES NO
+      RESUELTOS": el filtro "sin exportar aún" es parte del criterio
+      confirmado por el user ("si, este sera el filtro"); la tarjeta queda
+      visible en el Explorador con badge "Exportado" + enlace al reporte
+      del CMMS (no se pierde el rastro).</decision>
+    <decision n="9.13">QUITAR LA ÚLTIMA ETIQUETA = RECOLE AL LLM: el
+      reporte vuelve a llm_classified_at IS NULL y la siguiente corrida lo
+      reclasifica (o el usuario le pone otra a mano) — respeta "todos los
+      reportes deben ser etiquetados" sin bloquear el picker (user: "debe
+      ser posible quitar o ponerle etiquetas a una tarjeta").</decision>
+    <decision n="9.14">ESTADO DEL JOB COMO LANDING del tablero (V9.1
+      default): el usuario "despliega y revisa status" — al entrar ve
+      última corrida, contadores, semilla, sesión con la web externa y
+      errores, sin tener que buscar en logs.</decision>
+    <decision n="9.15">EXPLORADOR CON PAGINACIÓN SERVER-SIDE (range de
+      PostgREST): la base crece sin límite (semilla 100 + ~49/día) — la
+      tabla pagina en servidor; los filtros se combinan libremente
+      (etiqueta(s) · rango de fechas · habitación · estado · texto ·
+      urgente).</decision>
+  </decisions_taken>
+
+  <navigation>
+    <app>apps/dashboard (Vercel proyecto aparte) — NO hay ítem nuevo en el
+      menú lateral de apps/web.</app>
+    <entry_point>Pantalla de login (mismas credenciales del CMMS →
+      login-custom) → shell con sidebar.</entry_point>
+    <tabs>
+      <tab id="estado" label="Estado" default="true">V9.1 — última
+        corrida, contadores, semilla, sesión, errores.</tab>
+      <tab id="no-resueltos" label="Reportes no resueltos">V9.2 —
+        tarjetas candidatas a daño con selección múltiple.</tab>
+      <tab id="estadisticas" label="Estadísticas">V9.3 — conteos por
+        etiqueta, tendencias, top habitaciones (drill-down →
+        V9.4).</tab>
+      <tab id="explorador" label="Explorador">V9.4 — filtros combinables
+        sobre TODOS los reportes cargados.</tab>
+      <tab id="etiquetas" label="Etiquetas">V9.5 — CRUD del catálogo
+        (decisión 9.4).</tab>
+      <tab id="configuracion" label="Configuración">V9.6 — email,
+        edad mínima, parámetros LLM.</tab>
+    </tabs>
+    <by_role>
+      <administrador>Acceso completo a las 6 pestañas (RLS
+        has_role('administrador')).</administrador>
+      <otros_roles>Sin acceso: login-custom los autentica pero el RLS
+        vacío en las 6 tablas les devuelve 0 filas y el tablero muestra
+        "Acceso restringido — requiere rol Administrador" (guard de
+        UI).</otros_roles>
+    </by_role>
+    <sso_note>La sesión es la del CMMS (JWT + refresh por cookie httpOnly,
+      lib/auth.ts); cerrar sesión en el tablero cierra la del CMMS
+      (misma cookie).</sso_note>
+  </navigation>
+
+  <views>
+
+    <view id="V9.1" name="Estado del job" type="principal" default="true">
+      <entry>Sidebar → Estado (landing tras el login).</entry>
+      <content>1) Tarjeta "Última corrida": fecha/hora, badge
+        success/partial/failed, contadores (leídos / nuevos /
+        actualizados / clasificados). 2) Estado de la semilla
+        (completada ✓ / pendiente). 3) Sesión con la web externa: activa
+        (expira en X días) o expirada → "se re-logueará en la siguiente
+        corrida". 4) Banner rojo con error si la última corrida falló
+        (mensaje + detalle expandible). 5) Tabla de las últimas corridas
+        (scraper_runs): inicio, fin, duración, status, contadores, error.
+        6) Resumen rápido: total reportes, sin etiquetar (debe ser 0),
+        pendientes, exportados.</content>
+      <actions>Reintentar ahora (invoca report-sync vía service) ·
+        enlaces a las demás secciones.</actions>
+    </view>
+
+    <view id="V9.2" name="Reportes no resueltos" type="seccion">
+      <entry>Sidebar → Reportes no resueltos.</entry>
+      <filter_fijo>Criterios NO editables (decisión 9.5): antigüedad
+        &gt; report_settings.min_age_hours (5) · resolved = false ·
+        damage_exported_at IS NULL · (≥ 1 etiqueta damage_eligible = true
+        O reporte sin etiqueta — chip "sin etiqueta").</filter_fijo>
+      <filtro_opcional>Chips/dropdown de etiqueta para refinar la lista
+        visible (además del criterio fijo).</filtro_opcional>
+      <card>Por tarjeta: habitación · descripción · foto (URL de la web
+        externa) · edad en horas · badge Urgente · chips de etiqueta (o
+        "sin etiqueta") · checkbox de selección.</card>
+      <actions>Selección múltiple → botón "Registrar N como reporte de
+        daño" → M9.2 (confirmación) → F9.3. · Click en chips → M9.1
+        (picker de etiquetas). · Click en la tarjeta → M9.4 (detalle:
+        foto completa, quién reportó, intentos, resolución).</actions>
+      <empty>Estado vacío: "Sin reportes no resueltos con más de 5
+        horas" (o la edad mínima configurada).</empty>
+      <post_export>Al exportar, las tarjetas desaparecen de esta sección
+        (filtro "sin exportar aún") con toast "N reportes enviados al
+        CMMS"; quedan en el Explorador con badge "Exportado".</post_export>
+    </view>
+
+    <view id="V9.3" name="Estadísticas" type="seccion">
+      <entry>Sidebar → Estadísticas.</entry>
+      <header>Selector de período: "Últimos 30 días" (default) | "Últimos
+        90 días" | "Todo" — aplica a todos los widgets.</header>
+      <widgets>
+        <metric>Total reportes · Pendientes ahora · Exportados al CMMS ·
+          Sin etiquetar (0 = OK).</metric>
+        <bar>Conteo por etiqueta (multi-etiqueta: un reporte cuenta en
+          cada etiqueta → la suma puede superar el total — esperado).
+          Cada barra es CLICABLE → F9.7 (navega a V9.4 con la etiqueta
+          precargada — decisión 9.11).</bar>
+        <line>Tendencia mensual: creados vs resueltos.</line>
+        <table>Top habitaciones (clic → V9.4 filtrada por habitación) ·
+          Tiempo promedio de resolución · Distribución por estado
+          (pendiente/resuelto/exportado).</table>
+      </widgets>
+      <export>Exportar PDF/Excel del período (utilitario F7.3 si se
+        solicita — pendiente abierto).</export>
+    </view>
+
+    <view id="V9.4" name="Explorador de reportes" type="seccion">
+      <entry>Sidebar → Explorador, o drill-down desde V9.3 (filtros
+        precargados).</entry>
+      <filters>Filtros COMBINABLES (decisión 9.15): etiquetas
+        (multi-select) · rango de fechas de creación (date-range) ·
+        habitación (texto) · estado (pendiente | resuelto | exportado) ·
+        texto libre en descripción · urgente (sí/no). "Limpiar filtros"
+        siempre visible.</filters>
+      <table>Paginada en servidor (range PostgREST): fecha · habitación ·
+        descripción (truncada) · estado (badge) · edad · chips de etiqueta
+        · exportado (link al reporte del CMMS). Orden por fecha desc por
+        defecto.</table>
+      <actions>Click fila → M9.4 (detalle) · editar etiquetas → M9.1 ·
+        ver reporte exportado (link CMMS).</actions>
+    </view>
+
+    <view id="V9.5" name="Etiquetas" type="seccion">
+      <entry>Sidebar → Etiquetas.</entry>
+      <table>Por fila: nombre · descripción para el LLM · toggle
+        "Elegible para daños" · toggle "Activa" · conteo de reportes
+        (clicable → V9.4 con esa etiqueta) · Editar / Borrar.</table>
+      <actions>"+ Nueva etiqueta" → M9.3 · Editar → M9.3 · Borrar →
+        confirmación ("las asignaciones se eliminan y los reportes
+        afectados vuelven a la cola de clasificación").</actions>
+      <audit>Todo cambio genera audit_log (module configuration, trigger
+        — decisión 9.10).</audit>
+    </view>
+
+    <view id="V9.6" name="Configuración" type="seccion">
+      <entry>Sidebar → Configuración.</entry>
+      <sections>
+        <email>Destinatarios del email semanal (textarea, correos
+          separados por coma — validación regex + aviso si vacío) ·
+          toggle "Email semanal activo" · botón "Enviar ahora" (F9.5) ·
+          último envío: fecha + estado (sent/failed/skipped) +
+          error.</email>
+        <tarjetas>Edad mínima de las tarjetas en horas (default 5) —
+          alimenta el filtro de V9.2 y la validación server-side del
+          export.</tarjetas>
+        <llm>Tamaño de lote (default 50) y tope de reportes por corrida
+          (default 200) — protegen el free tier de Gemini.</llm>
+        <semilla>Tamaño de semilla (default 100) — solo editable antes de
+          la primera corrida (después, solo lectura).</semilla>
+      </sections>
+      <save>UPDATE report_settings + audit_log (module configuration,
+        trigger).</save>
+    </view>
+
+    <modal id="M9.1" name="Picker de etiquetas">
+      <trigger>Chips de etiqueta en tarjeta (V9.2) o fila del Explorador
+        (V9.4) → click.</trigger>
+      <fields>Checklist de etiquetas ACTIVAS con su descripción ·
+        búsqueda rápida · estado actual marcado.</fields>
+      <save>INSERT/DELETE en scraped_report_labels (source='manual') vía
+        PostgREST — RLS administrador. Quitar la última etiqueta →
+        UPDATE scraped_reports SET llm_classified_at = NULL (recuela —
+        decisión 9.13) con aviso "volverá a clasificarse
+        automáticamente".</save>
+    </modal>
+
+    <modal id="M9.2" name="Confirmar export a reporte de daño">
+      <trigger>V9.2 → selección → "Registrar N como reporte de daño".</trigger>
+      <content>Lista de los N reportes seleccionados (habitación,
+        descripción, edad, etiquetas) · aviso: "ingresarán a la bandeja de
+        Reportes de Daño del CMMS como pendientes de revisión, con
+        ubicación = habitación" · nota de dedup ("cada reporte solo se
+        envía una vez").</content>
+      <confirm>POST /functions/v1/report-export { ids: [...] } con JWT →
+        F9.3 → toast con resultado + links a los reportes creados.</confirm>
+    </modal>
+
+    <modal id="M9.3" name="Nueva / editar etiqueta">
+      <trigger>V9.5 → "+ Nueva etiqueta" o Editar.</trigger>
+      <fields>Nombre (obligatorio, único case-insensitive) · Descripción
+        para el LLM (recomendada — "esto es lo que le dice a Gemini qué
+        cuenta como esta etiqueta") · toggle "Elegible para daños"
+        (default ON) · toggle "Activa" (default ON) · (alta) checkbox
+        "Reclasificar reportes sin etiqueta" (default ON — decision
+        9.4).</fields>
+      <save>INSERT/UPDATE report_labels (RLS administrador) → trigger
+        audit. Con el checkbox: UPDATE scraped_reports SET
+        llm_classified_at = NULL WHERE id NOT IN (SELECT report_id FROM
+        scraped_report_labels) — esos entran en la cola de F9.2 de la
+        siguiente corrida.</save>
+    </modal>
+
+    <modal id="M9.4" name="Detalle del reporte">
+      <trigger>Click en tarjeta (V9.2) o fila (V9.4).</trigger>
+      <content>Foto completa (URL de la web externa) · habitación ·
+        urgente · quién lo creó y cuándo · estado + fecha/resolución si
+        estuvo resuelto · intentos (attempts) · chips de etiqueta con
+        edición inline (M9.1) · si fue exportado: referencia al reporte
+        del CMMS (report_ref + link).</content>
+    </modal>
+
+  </views>
+
+  <flows>
+
+    <flow id="F9.1" name="Sincronización programada (scrape + upsert)" actor="sistema (pg_cron '*/30' → Edge Function report-sync)">
+      <entry>pg_cron cada 30 min → net.http_post → report-sync (service
+        role).</entry>
+      <steps>
+        <step>1. Lee scraper_state: ¿cookie pb_session presente y no
+          expirada? Si no o si falla la llamada con ella → POST
+          /api/login (credenciales PB_REPORT_* como secretos) → guarda
+          cookie + fecha de expiración (30 días).</step>
+        <step>2. GET /api/reports con la cookie → { reports: [...] }.
+          Fallo de red/login → corrida status='failed' con error y fin
+          (reintenta en 30 min).</step>
+        <step>3. SEMILLA (solo si seed_completed = false — decisión 9.2):
+          toma los 100 más recientes (createdAt desc), los INSERTa, fija
+          seed_cutoff_at = createdAt del más viejo, marca
+          seed_completed.</step>
+        <step>4. En adelante: para cada reporte de la web con createdAt ≥
+          corte — si no existe en scraped_reports → INSERT (nuevo); si
+          existe → UPDATE de estado (resolved, resolvedAt, resolvedBy,
+          resolutionNotes, attempts, last_synced_at). Fuera del corte → se
+          ignora.</step>
+        <step>5. Invoca F9.2 (clasificación LLM).</step>
+        <step>6. INSERT en scraper_runs: status success | partial (LLM
+          incompleto) | failed, contadores (fetched/new/updated/
+          classified) y detalle JSONB (login, lotes, cuota).</step>
+      </steps>
+      <rules>Idempotente (upsert por PK = id de la web); jamás borra
+        filas; sin export — la sincronización solo refleja lo que la web
+        externa reporta (decisión 9.5).</rules>
+      <tables written="[scraped_reports](BD/scraped_reports.md), [scraper_state](BD/scraper_state.md), [scraper_runs](BD/scraper_runs.md)" read="[scraped_reports](BD/scraped_reports.md), [report_labels](BD/report_labels.md), [report_settings](BD/report_settings.md)"/>
+    </flow>
+
+    <flow id="F9.2" name="Clasificación con Gemini (multi-etiqueta)" actor="sistema (dentro de report-sync)">
+      <entry>Paso 5 de F9.1 (y toda corrida con cola no vacía).</entry>
+      <steps>
+        <step>1. Catálogo = report_labels con is_active = true (name +
+          description) — si no hay ninguna activa, aborta con error "sin
+          etiquetas activas".</step>
+        <step>2. Cola = scraped_reports con llm_classified_at IS NULL
+          (nuevos + reclasificados por M9.1/M9.3), ordenados por
+          createdAt, limitado a llm_max_per_run.</step>
+        <step>3. Por lotes de llm_batch_size: prompt con el catálogo y las
+          descripciones → Gemini devuelve para cada reporte un array de
+          etiquetas (≥ 1; si nada aplica → ['Otros']).</step>
+        <step>4. INSERT en scraped_report_labels con source='llm' (solo
+          agrega — nunca borra lo que ya tiene, ni lo manual) + UPDATE
+          llm_classified_at = now().</step>
+        <step>5. Si la API responde cuota/rate-limit: corta, registra
+          status='partial' con el error en scraper_runs y continúa la
+          siguiente corrida donde quedó.</step>
+      </steps>
+      <rules>TODOS los reportes quedan con ≥ 1 etiqueta (invariante —
+        decisión 9.3); las asignaciones manuales jamás se tocan; solo se
+        clasifica lo que está en la cola.</rules>
+      <tables written="[scraped_report_labels](BD/scraped_report_labels.md), [scraped_reports](BD/scraped_reports.md)" read="[report_labels](BD/report_labels.md), [scraped_reports](BD/scraped_reports.md)"/>
+    </flow>
+
+    <flow id="F9.3" name="Export manual a reporte de daño" actor="Administrador (tablero) → Edge Function report-export">
+      <entry>V9.2 → selección múltiple → "Registrar N como reporte de daño"
+        → M9.2 → confirmar.</entry>
+      <steps>
+        <step>1. El tablero envía { ids: [...] } con el JWT del usuario →
+          report-export verifica el rol administrador server-side (patrón
+          send-scheduled-report: svc.auth.getUser + user_roles).</step>
+        <step>2. Por cada id RE-VALIDA (nunca confía en el front): existe
+          · antigüedad &gt; min_age_hours · resolved = false ·
+          damage_exported_at IS NULL · ≥ 1 etiqueta con
+          damage_eligible = true (decisión 9.5 — opción B; un reporte sin
+          etiquetas NO pasa: etiquétalo primero) · NOT EXISTS en
+          damage_reports con external_ref = id.</step>
+        <step>3. INSERT en damage_reports: description (descripción +
+          habitación), location = roomNumber (asset_id NULL — CHECK
+          dr_asset_or_location), origin = 'external_app', external_ref =
+          id de la web, reported_by = usuario sistema, status =
+          'pending_review'. Los triggers existentes registran auditoría
+          (fn_audit_damage_reports) y disparan Evento 5 (correo
+          inmediato).</step>
+        <step>4. UPDATE scraped_reports SET damage_exported_at = now(),
+          damage_report_id = &lt;id insertado&gt;.</step>
+        <step>5. Respuesta al tablero: { ok, created: [{ref, ...}] } →
+          toast + links; las tarjetas salen de V9.2.</step>
+      </steps>
+      <rules>Export NUNCA automático (decisión 9.5); parcial = si 3 de 5
+        pasan validación, inserta los 3 y devuelve los 2 rechazados con
+        motivo (el usuario los corrige y reintenta); dedup garantizado en
+        los 3 frentes.</rules>
+      <tables written="[damage_reports](BD/damage_reports.md), [scraped_reports](BD/scraped_reports.md), [audit_log](BD/audit_log.md) (trigger M2)" read="[scraped_reports](BD/scraped_reports.md), [scraped_report_labels](BD/scraped_report_labels.md), [report_labels](BD/report_labels.md), [report_settings](BD/report_settings.md), [users](BD/users.md) (usuario sistema)"/>
+    </flow>
+
+    <flow id="F9.4" name="CRUD de etiquetas" actor="Administrador (tablero)">
+      <entry>V9.5 → "+ Nueva etiqueta" / Editar / Borrar → M9.3.</entry>
+      <steps>
+        <step>1. Alta/edición: nombre único (case-insensitive),
+          descripción para el LLM, toggles elegible/activa →
+          INSERT/UPDATE report_labels.</step>
+        <step>2. Trigger de auditoría → audit_log (module configuration,
+          entity_type report_label, cambios campo-anterior→nuevo).</step>
+        <step>3. Alta con "Reclasificar sin etiqueta" (default ON) o
+          borrado/desactivación que deja reportes huérfanos →
+          UPDATE scraped_reports SET llm_classified_at = NULL WHERE sin
+          etiquetas → entran en la cola de F9.2.</step>
+        <step>4. Borrado = CASCADE sobre scraped_report_labels (las
+          asignaciones desaparecen con la etiqueta; los conteos de V9.3 y
+          V9.5 se actualizan al instante).</step>
+      </steps>
+      <rules>Solo Administrador (RLS); las etiquetas INACTIVAS siguen
+        visibles en el Explorador de reportes históricos pero el LLM deja
+        de asignarlas; el toggle damage_eligible controla la opción B de
+      V9.2 (cambiarlo re-aplica el filtro en vivo).</rules>
+      <tables written="[report_labels](BD/report_labels.md), [scraped_reports](BD/scraped_reports.md), [audit_log](BD/audit_log.md)" read="[scraped_report_labels](BD/scraped_report_labels.md), [scraped_reports](BD/scraped_reports.md)"/>
+    </flow>
+
+    <flow id="F9.5" name="Email semanal" actor="sistema (pg_cron '0 13 * * 1' → report-email) + Administrador ('Enviar ahora')">
+      <entry>pg_cron lunes 7:00 AM (UTC-6) → net.http_post → report-email
+        (service role) · o V9.6 → "Enviar ahora" con JWT admin (acción
+        send_now).</entry>
+      <steps>
+        <step>1. Lee report_settings: si email_enabled = false → registra
+          skipped y termina; si recipients vacío → skipped (visible en
+          V9.6 para que el admin lo complete).</step>
+        <step>2. Agrega la semana: total de reportes creados vs
+          resueltos, conteo por etiqueta, no resueltos &gt; min_age_hours
+          con sus habitaciones, top habitaciones, exportados al
+          CMMS.</step>
+        <step>3. Envía correo Brevo HTML (sin adjunto) a los destinatarios
+          — misma vía transaccional que notification_log /
+          send-scheduled-report.</step>
+        <step>4. UPDATE report_settings.last_email_at /
+          last_email_status (sent | failed | skipped) + last_email_error →
+          visible en V9.6. (audit por el trigger de UPDATE).</step>
+        <step>5. "Enviar ahora" exige JWT + rol administrador (403 sin
+          él) — misma verificación que el paso 1 de F9.3.</step>
+      </steps>
+      <rules>Un envío por semana (cron) + reenvíos manuales ilimitados a
+        voluntad del admin; sin destinatarios o desactivado → skipped sin
+        errores; el email es HTML inline (sin adjunto — decisión 9.7).</rules>
+      <tables written="[report_settings](BD/report_settings.md)" read="[scraped_reports](BD/scraped_reports.md), [scraped_report_labels](BD/scraped_report_labels.md), [report_labels](BD/report_labels.md), [report_settings](BD/report_settings.md)"/>
+    </flow>
+
+    <flow id="F9.6" name="Edición manual de etiquetas en una tarjeta" actor="Administrador (tablero)">
+      <entry>V9.2 (chips) o V9.4 (fila) → M9.1.</entry>
+      <steps>
+        <step>1. El picker muestra el checklist de etiquetas activas con
+          el estado actual del reporte.</step>
+        <step>2. Marcar/desmarcar → INSERT/DELETE en
+          scraped_report_labels con source='manual' (PostgREST + RLS
+          administrador — sin edge function).</step>
+        <step>3. Si el resultado es 0 etiquetas → UPDATE
+          scraped_reports SET llm_classified_at = NULL (recuela — decisión
+          9.13) con aviso en la UI.</step>
+      </steps>
+      <rules>Lo manual prevalece sobre el LLM (F9.2 solo agrega lo que no
+        existe); source distingue quién etiquetó (auditable en la
+        tabla).</rules>
+      <tables written="[scraped_report_labels](BD/scraped_report_labels.md), [scraped_reports](BD/scraped_reports.md)" read="[report_labels](BD/report_labels.md)"/>
+    </flow>
+
+    <flow id="F9.7" name="Exploración: filtros y drill-down" actor="Administrador (frontend)">
+      <entry>V9.4 directa, o clic en un widget/conteo de V9.3 (decisión
+        9.11).</entry>
+      <steps>
+        <step>1. Los filtros se traducen a PostgREST: etiquetas → join
+          con scraped_report_labels (?scraped_report_labels.label_id=in.(...))
+          · rango → source_created_at=gte/lte · habitación →
+          room_number=eq/ilike · estado → resolved / damage_exported_at ·
+          texto → description=ilike.*...* · urgente → urgent=eq.</step>
+        <step>2. Paginación server-side por range + count (decisión
+          9.15); orden source_created_at desc.</step>
+        <step>3. Drill-down desde V9.3 navega a V9.4 con los filtros en
+          la URL (?tab=explorador&amp;label=...) — estado compartido por
+          query params.</step>
+      </steps>
+      <rules>Los 6 filtros son combinables (AND); limpiar filtros = URL
+        base; el conteo por etiqueta de V9.3 usa la misma fuente que el
+        explorador (consistencia de números).</rules>
+      <tables read="[scraped_reports](BD/scraped_reports.md), [scraped_report_labels](BD/scraped_report_labels.md), [report_labels](BD/report_labels.md)" written="[]"/>
+    </flow>
+
+  </flows>
+
+  <cross_module_flows>
+    <from module="2">F9.3 inserta en damage_reports con
+      origin='external_app' + external_ref (CHECK ya existente — no se
+      toca el M2): aterriza en la bandeja V2.4 como pending_review con
+      location = habitación (asset_id NULL habilitado por la migración
+      20261022). Los triggers de auditoría y Evento 5 existentes cubren el
+      alta; la revisión (convertir/descartar) es 100% del M2 sin
+      cambios.</from>
+    <from module="T1">login-custom/auth-refresh reutilizados por
+      apps/dashboard (misma lib/auth.ts); el acceso exige
+      has_role('administrador'); se crea 1 fila en users SIN rol —
+      usuario sistema "Reportes Externos" para reported_by (script estilo
+      create-admin.mjs, decisión 9.9).</from>
+    <from module="T2">SIN eventos nuevos (catálogo 1–12 intacto, sin
+      filas en notification_config): el email semanal es mecanismo propio
+      con report_settings (mismo razonamiento que la decisión 7.7 de
+      M7).</from>
+    <from module="7">report-email reutiliza el patrón de
+      send-scheduled-report (verificación JWT admin + vía Brevo + pg_cron)
+      y el utilitario de export si se pide (F7.3); el KPI "OTs por origen"
+      de M7 ya contempla origin='external_app' (el "futuro" de la spec
+      queda materializado).</from>
+    <to module="T3">audit_log recibe los CRUD de report_labels y los
+      UPDATE de report_settings (module configuration, triggers
+      fn_audit_row); el export queda auditado por el trigger de
+      damage_reports (fn_audit_damage_reports, entidad "Reporte de daño
+      #N").</to>
+  </cross_module_flows>
+
+  <notifications>
+    <event_changes>SIN eventos nuevos — el catálogo T2 queda intacto; el
+      módulo no añade filas en notification_config ni notification_log ni
+      envía push.</event_changes>
+    <email_semanal>Email semanal con Brevo = mecanismo propio (decisión
+      9.7), configurable en V9.6 — igual que los reportes programados de
+      M7 están separados de las notificaciones.</email_semanal>
+    <evento5_heredado>El export a damage_reports dispara el Evento 5
+      EXISTENTE del M2 (correo inmediato de reporte de daño a
+      Mantenimiento) — comportamiento heredado y deseado, sin
+      cambios.</evento5_heredado>
+    <no_push>El tablero no genera push; la "alerta" es la propia sección
+      V9.2 + el email semanal.</no_push>
+  </notifications>
+
+  <supabase_mapping>
+    <tables written="[scraped_reports](BD/scraped_reports.md), [scraped_report_labels](BD/scraped_report_labels.md), [report_labels](BD/report_labels.md), [scraper_runs](BD/scraper_runs.md), [scraper_state](BD/scraper_state.md), [report_settings](BD/report_settings.md), [damage_reports](BD/damage_reports.md) (F9.3), [audit_log](BD/audit_log.md) (triggers)" read="[scraped_reports](BD/scraped_reports.md), [scraped_report_labels](BD/scraped_report_labels.md), [report_labels](BD/report_labels.md), [scraper_runs](BD/scraper_runs.md), [report_settings](BD/report_settings.md), [users](BD/users.md) (usuario sistema), [user_roles](BD/users.md) (verif admin), [damage_reports](BD/damage_reports.md) (dedup + link)"/>
+    <rls>
+      report_labels: SELECT/INSERT/UPDATE/DELETE = solo
+        has_role('administrador') (CRUD del tablero). ·
+      scraped_reports: SELECT = administrador; INSERT/UPDATE solo service
+        role (sin policy para authenticated); DELETE prohibido. ·
+      scraped_report_labels: SELECT/INSERT/DELETE = administrador (picker
+        manual — F9.6); el service role escribe sin policy (bypass en
+        F9.2); UPDATE no aplica (o existe o no). ·
+      scraper_runs: SELECT = administrador; INSERT = solo service role;
+        UPDATE/DELETE prohibidos (append-only — log del job). ·
+      scraper_state: RLS habilitado SIN policies para authenticated →
+        solo service role (la cookie pb_session es secreta; ni el admin la
+        lee). ·
+      report_settings: SELECT/UPDATE = administrador; la fila la siembra
+      la migración (sin INSERT/DELETE para authenticated).
+    </rls>
+    <cron>'*/30 * * * *' → report-sync (scrape + LLM, decisión 9.8) ·
+      '0 13 * * 1' (lunes 7:00 AM UTC-6) → report-email (semanal,
+      decisión 9.7) — ambos vía cron.schedule + net.http_post, patrón
+      M1–M7.</cron>
+    <edge_functions>
+      report-sync (--no-verify-jwt, invocada por pg_cron con service
+        key): F9.1 + F9.2. ·
+      report-export (REQUIERE JWT — invocada desde el tablero): F9.3,
+        valida rol administrador server-side. ·
+      report-email (--no-verify-jwt para el cron; acción send_now REQUIERE
+        JWT admin — patrón dual de send-scheduled-report): F9.5.
+    </edge_functions>
+    <storage>SIN bucket nuevo — las fotos se muestran por URL pública de
+      la web externa (Vercel Blob); no se descargan ni se replican
+      (out_of_scope).</storage>
+    <sequences>Sin sequences nuevas (sin códigos autogenerados; la PK de
+      scraped_reports es el UUID de la web).</sequences>
+    <no_push>FCM no aplica (sin eventos).</no_push>
+  </supabase_mapping>
+
+  <open_pending_items>
+    <item>Ampliar semilla / histórico completo (decisión 9.2) si se
+      necesita más tendencia en V9.3.</item>
+    <item>Zona horaria del cron semanal: asumida UTC-6 ('0 13 * * 1') —
+      confirmar con el hotel.</item>
+    <item>Extraer lib/auth.ts a packages/shared (web + dashboard) — hoy
+      se copia al tablero.</item>
+    <item>Export del Explorador/Estadísticas a PDF/Excel (utilitario F7.3
+      ya existente) si el usuario lo pide.</item>
+    <item>Alerta inmediata de reportes urgentes nuevos (hoy: tablero +
+      email semanal) y re-evaluar export automático.</item>
+    <item>Refinar descripciones de etiquetas con operación real
+      (precisión LLM) y, si crece, subir el tope llm_max_per_run.</item>
+  </open_pending_items>
+
+</module>
+```

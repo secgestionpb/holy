@@ -30,8 +30,11 @@ CREATE TABLE damage_reports (
     discard_reason  TEXT NULL,                 -- motivo OBLIGATORIO si se descarta
     origin          TEXT NOT NULL DEFAULT 'internal' CHECK (origin IN
                       ('internal','external_app')),
-                    -- Formulario interno | App externa (futuro, vía API)
-    external_ref    TEXT NULL,                 -- N° de referencia externo (futuro)
+                    -- Formulario interno | App externa (Módulo 9: export
+                    -- manual desde el tablero de reportes externos)
+    external_ref    TEXT NULL,                 -- N° de referencia externo
+                    -- (Módulo 9: UUID del reporte en la web externa —
+                    -- dedup del export, F9.3)
     created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at      TIMESTAMPTZ NOT NULL DEFAULT now()   -- trigger global
 );
@@ -52,6 +55,7 @@ ALTER TABLE damage_reports ADD CONSTRAINT dr_asset_or_location
 ## Reglas y notas
 
 - **Ciclo**: alta (F2.1, Evento 5 correo inmediato) → Mantenimiento revisa (F2.2): *Convertir* (abre V2.2 con herencia → OT con `origin='damage_report'`) o *Descartar* (motivo obligatorio).
+- **Export del Módulo 9 (F9.3)**: el tablero de reportes externos inserta filas con `origin='external_app'`, `external_ref` (UUID de la web externa — dedup: jamás se re-exporta un reporte) y `location` = habitación (`asset_id` NULL); `reported_by` = usuario sistema. Aterriza en `pending_review` en la bandeja V2.4 — la revisión (convertir/descartar) es 100% del Módulo 2, sin cambios; el alta dispara los triggers existentes de auditoría y Evento 5.
 - **Formulario (F2.1)**: pide Descripción + Localización (texto libre, obligatoria) + evidencia opcional. **NO pide activo** (`asset_id` es NULL en el alta interna).
 - **Conversión a OT (F2.2)**: si el reporte trajo activo, se hereda (solo lectura). Si no, el técnico elige el activo en V2.2 (el RPC `m2_create_wo` solo exige coincidencia cuando el reporte tiene activo).
 - **Auditoría/notificación**: registran `location` además de `asset_id`.

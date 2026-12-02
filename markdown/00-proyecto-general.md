@@ -10,9 +10,10 @@ Contexto, alcance, stack y reglas generales del proyecto. Fuente de verdad para 
     gestión de activos y mantenimiento en un hotel. NO incluye gestión comercial de
     huéspedes, reservas ni folios. Por decisión de alcance, NO se integra con el PMS
     (Property Management System) del hotel, ya que el PMS actual es cerrado y no
-    expone API. Tampoco se integra, por el momento, con un sistema externo de
-    reportes de incidencias (app web ya existente), aunque el diseño debe dejar
-    previsto un punto de integración futura vía API con esa app.
+    expone API. La integración con el sistema externo de reportes de
+    incidencias (app web ya existente) SÍ está implementada en el Módulo 9
+    (scrape programado cada 30 min + tablero propio con login del CMMS —
+    la web no expone API, así que la integración es por lectura).
   </description>
   <stack>
     <architecture>Monorepo</architecture>
@@ -41,15 +42,20 @@ Contexto, alcance, stack y reglas generales del proyecto. Fuente de verdad para 
   <!-- ==================================================================== -->
   <open_pending_items>
     <item>RESUELTO — detalle completo de vistas y flujos de datos de cada
-      módulo: ver los 10 entregables de flujos (índice en
+      módulo: ver los 11 entregables de flujos (índice en
       entregables_index abajo).</item>
     <item>RESUELTO — infraestructura completa (hosting, base de datos,
       arquitectura del API REST, JWT, proveedor de correos, proveedor de
       push): ver [stack-tecnologico](stack-tecnologico.md).</item>
     <item>Evaluar en el futuro: integración por API con el PMS del hotel (hoy
       cerrado) para sincronizar automáticamente estados OOO/OOS de habitaciones.</item>
-    <item>Evaluar en el futuro: integración por API con la app web externa de
-      reportes de incidencias ya existente.</item>
+    <item>RESUELTO — integración con la app web externa de reportes de
+      incidencias: Módulo 9 (scrape programado cada 30 min, clasificación
+      con Gemini en etiquetas configurables, tablero apps/dashboard con
+      login del CMMS + rol Administrador, export manual a damage_reports y
+      email semanal). Se resolvió por scrape HTTP, no por API (la web no
+      expone una) — decisiones 9.1–9.10 en
+      [09-reportes-externos](09-reportes-externos.md).</item>
     <item>Evaluar en el futuro: integración con canal de mensajería tipo
       WhatsApp Business API como canal adicional de notificaciones (el campo
       "canal" ya está previsto en el diseño para soportarlo sin romper la lógica
@@ -114,6 +120,15 @@ Contexto, alcance, stack y reglas generales del proyecto. Fuente de verdad para 
       [07-reportes-kpis](07-reportes-kpis.md) · flujos:
       [07-reportes-kpis-flujos](07-reportes-kpis-flujos.md) · BD: 3
       (user_dashboard_kpis, scheduled_reports, report_send_log)</module>
+    <module n="8" name="Backup de Storage y Limpieza">spec:
+      [08-backup-storage-limpieza](08-backup-storage-limpieza.md) · flujos:
+      (spec único con implementation_notes) · BD: 0 (sin tablas
+      nuevas)</module>
+    <module n="9" name="Reportes Externos">spec:
+      [09-reportes-externos](09-reportes-externos.md) · flujos:
+      [09-reportes-externos-flujos](09-reportes-externos-flujos.md) · BD: 6
+      (report_labels, scraped_reports, scraped_report_labels,
+      scraper_runs, scraper_state, report_settings)</module>
     <module n="T1" name="Usuarios y Roles">spec:
       [T1-usuarios-y-roles](T1-usuarios-y-roles.md) · flujos:
       [T1-usuarios-y-roles-flujos](T1-usuarios-y-roles-flujos.md) · BD: 4
@@ -129,7 +144,7 @@ Contexto, alcance, stack y reglas generales del proyecto. Fuente de verdad para 
       (audit_log)</module>
     <stack>[stack-tecnologico](stack-tecnologico.md) (arquitectura, capas,
       tier gratuito, restricciones)</stack>
-    <total_bd>39 archivos en markdown/BD/ (tablas principales +
+    <total_bd>45 archivos en markdown/BD/ (tablas principales +
       hermanas incluidas en su archivo padre).</total_bd>
   </entregables_index>
 

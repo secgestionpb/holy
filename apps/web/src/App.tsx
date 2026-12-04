@@ -32,6 +32,12 @@ import ReportesDano from '@/pages/reportes-dano'
 import Reportes from '@/pages/reportes'
 import TipoMedicionForm from '@/pages/tipo-medicion-form'
 import Usuarios from '@/pages/usuarios'
+import ExternosAjustes from '@/pages/externos-ajustes'
+import ExternosEstado from '@/pages/externos-estado'
+import ExternosEstadisticas from '@/pages/externos-estadisticas'
+import ExternosExplorador from '@/pages/externos-explorador'
+import ExternosEtiquetas from '@/pages/externos-etiquetas'
+import ExternosNoResueltos from '@/pages/externos-no-resueltos'
 import { refreshSession } from '@/lib/auth'
 import { isAdmin, useAuth } from '@/lib/auth-store'
 
@@ -94,6 +100,16 @@ function RequireProviderAccess({ children }: { children: ReactNode }) {
 function RequireQuality({ children }: { children: ReactNode }) {
   const roles = useAuth((s) => s.roles)
   if (!roles.includes('calidad')) return <Navigate to="/app/cumplimiento" replace />
+  return children
+}
+
+/**
+ * Reportes externos: el rol administrador ve toda la sección; mantenimiento
+ * solo tiene acceso a la lista de no-resueltos (decisión de unificación).
+ */
+function RequireExternalAccess({ children }: { children: ReactNode }) {
+  const roles = useAuth((s) => s.roles)
+  if (!isAdmin(roles) && !roles.includes('mantenimiento')) return <Navigate to="/app" replace />
   return children
 }
 
@@ -335,6 +351,57 @@ export default function App() {
               </RequireAdmin>
             }
           />
+          <Route path="externos">
+            <Route index element={<Navigate to="/app/externos/no-resueltos" replace />} />
+            <Route
+              path="no-resueltos"
+              element={
+                <RequireExternalAccess>
+                  <ExternosNoResueltos />
+                </RequireExternalAccess>
+              }
+            />
+            <Route
+              path="estado"
+              element={
+                <RequireAdmin>
+                  <ExternosEstado />
+                </RequireAdmin>
+              }
+            />
+            <Route
+              path="estadisticas"
+              element={
+                <RequireAdmin>
+                  <ExternosEstadisticas />
+                </RequireAdmin>
+              }
+            />
+            <Route
+              path="explorador"
+              element={
+                <RequireAdmin>
+                  <ExternosExplorador />
+                </RequireAdmin>
+              }
+            />
+            <Route
+              path="etiquetas"
+              element={
+                <RequireAdmin>
+                  <ExternosEtiquetas />
+                </RequireAdmin>
+              }
+            />
+            <Route
+              path="ajustes"
+              element={
+                <RequireAdmin>
+                  <ExternosAjustes />
+                </RequireAdmin>
+              }
+            />
+          </Route>
         </Route>
         <Route
           path="/cambio-clave"

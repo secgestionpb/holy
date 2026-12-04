@@ -67,7 +67,7 @@ export default function Configuracion() {
         toast.error(result.message ?? 'No se pudo guardar.')
         return
       }
-      toast.success('Configuración guardada.')
+      toast.success('Ajustes guardados.')
       await load()
     } finally {
       setSaving(false)
@@ -105,7 +105,7 @@ export default function Configuracion() {
     <div className="space-y-5">
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="font-heading text-2xl font-bold">Configuración</h1>
+          <h1 className="font-heading text-2xl font-bold">Ajustes de reportes</h1>
           <p className="text-sm text-muted-foreground">
             Parámetros del módulo de reportes externos (se guardan con auditoría)
           </p>

@@ -21,7 +21,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
-import ReportDetail from '@/components/report-detail'
+import ReportDetail from '@/components/externos/report-detail'
 import {
   fetchExplorer,
   fetchLabels,

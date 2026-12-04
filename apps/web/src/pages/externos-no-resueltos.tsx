@@ -13,9 +13,9 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Card, CardContent } from '@/components/ui/card'
-import ExportConfirm from '@/components/export-confirm'
-import LabelPicker from '@/components/label-picker'
-import ReportDetail from '@/components/report-detail'
+import ExportConfirm from '@/components/externos/export-confirm'
+import LabelPicker from '@/components/externos/label-picker'
+import ReportDetail from '@/components/externos/report-detail'
 import {
   fetchSettings,
   fetchUnresolved,

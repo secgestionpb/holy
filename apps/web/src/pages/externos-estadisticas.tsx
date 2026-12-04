@@ -177,7 +177,7 @@ export default function Estadisticas() {
                     label: l.name,
                     count: l.count,
                   }))}
-                  hrefFor={(id) => `/explorador?label=${id}`}
+                  hrefFor={(id) => `/app/externos/explorador?label=${id}`}
                 />
               </CardContent>
             </Card>
@@ -190,7 +190,7 @@ export default function Estadisticas() {
               <CardContent>
                 <Bars
                   data={s.topRooms.map((r) => ({ key: r.room, label: r.room, count: r.count }))}
-                  hrefFor={(room) => `/explorador?room=${encodeURIComponent(room)}&status=open`}
+                  hrefFor={(room) => `/app/externos/explorador?room=${encodeURIComponent(room)}&status=open`}
                 />
                 {s.topRooms.length === 0 && (
                   <p className="py-4 text-sm text-muted-foreground">Sin pendientes.</p>
@@ -207,7 +207,7 @@ export default function Estadisticas() {
             <CardContent>
               <Bars
                 data={recentDays.map((d) => ({ key: d.day, label: d.day, count: d.count }))}
-                hrefFor={(day) => `/explorador?from=${day}&to=${day}`}
+                hrefFor={(day) => `/app/externos/explorador?from=${day}&to=${day}`}
               />
             </CardContent>
           </Card>
@@ -235,7 +235,7 @@ export default function Estadisticas() {
               </CardHeader>
               <CardContent>
                 <Button asChild variant="outline">
-                  <Link to="/explorador">
+                  <Link to="/app/externos/explorador">
                     Abrir Explorador
                     <ArrowRight className="size-4" aria-hidden />
                   </Link>

@@ -206,7 +206,7 @@ export default function Estado() {
               </>
             )}
             <br />
-            <Link to="/configuracion" className="text-primary underline-offset-4 hover:underline">
+            <Link to="/app/externos/ajustes" className="text-primary underline-offset-4 hover:underline">
               Configurar
             </Link>
           </CardContent>

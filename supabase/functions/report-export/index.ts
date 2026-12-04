@@ -29,7 +29,7 @@ async function checkEligibility(reportIds: string[]): Promise<Map<string, Eligib
 
   const { data: links, error } = await svc
     .from("scraped_report_labels")
-    .select("report_id, report_labels:damage_eligible")
+    .select("report_id, report_labels(damage_eligible)")
     .in("report_id", reportIds);
   if (error) throw new Error(`Etiquetas: ${error.message}`);
 

@@ -2,7 +2,7 @@
 
 > Spec fuente: [09-reportes-externos.md](09-reportes-externos.md)
 > **Tablas BD del Módulo 9:** [report_labels](BD/report_labels.md) · [scraped_reports](BD/scraped_reports.md) · [scraped_report_labels](BD/scraped_report_labels.md) · [scraper_runs](BD/scraper_runs.md) · [scraper_state](BD/scraper_state.md) · [report_settings](BD/report_settings.md) — **compartidas:** [audit_log](BD/audit_log.md) (module `configuration`) · [users](BD/users.md) (usuario sistema) · [user_roles](BD/users.md) (verificación admin) — **referenciadas (otros módulos):** [damage_reports](BD/damage_reports.md) (F9.3 export) · [work_orders](BD/work_orders.md) (KPI ots_by_origin)
-> **Aplicación:** el módulo vive en `apps/dashboard` (proyecto Vercel aparte, login del CMMS) — apps/web no cambia.
+> **Aplicación:** el módulo vive en `apps/web` bajo `/app/externos/*` (grupo "Reportes Externos" del nav del CMMS — unificado desde el antiguo `apps/dashboard`, que fue eliminado).
 
 ```xml
 <module id="9" name="Reportes Externos — Flujos">
@@ -33,23 +33,34 @@
     <decision n="9.14">ESTADO DEL JOB COMO LANDING del tablero (V9.1
       default): el usuario "despliega y revisa status" — al entrar ve
       última corrida, contadores, semilla, sesión con la web externa y
-      errores, sin tener que buscar en logs.</decision>
+      errores, sin tener que buscar en logs. ACTUALIZADO: con la
+      unificación (9.16) la landing de /app/externos es V9.2
+      no-resueltos.</decision>
     <decision n="9.15">EXPLORADOR CON PAGINACIÓN SERVER-SIDE (range de
       PostgREST): la base crece sin límite (semilla 100 + ~49/día) — la
       tabla pagina en servidor; los filtros se combinan libremente
       (etiqueta(s) · rango de fechas · habitación · estado · texto ·
       urgente).</decision>
+    <decision n="9.16">UNIFICACIÓN CON EL CMMS: el tablero pasa a ser la
+      sección /app/externos de apps/web (grupo "Reportes Externos" en el
+      menú lateral) y apps/dashboard + su proyecto Vercel se eliminan —
+      una sola app, un solo servidor de dev. Landing de la sección =
+      V9.2 no-resueltos (index), accesible para administrador y
+      mantenimiento; el resto de vistas pide administrador (9.14 queda
+      ajustado).</decision>
   </decisions_taken>
 
   <navigation>
-    <app>apps/dashboard (Vercel proyecto aparte) — NO hay ítem nuevo en el
-      menú lateral de apps/web.</app>
-    <entry_point>Pantalla de login (mismas credenciales del CMMS →
-      login-custom) → shell con sidebar.</entry_point>
+    <app>apps/web → /app/externos/* — grupo "Reportes Externos" en el
+      menú lateral del CMMS (unificación con el antiguo apps/dashboard;
+      sin proyecto Vercel propio).</app>
+    <entry_point>Entrar al CMMS (/app) → grupo Reportes Externos → la
+      landing por defecto es V9.2 no-resueltos; el resto de vistas pide
+      rol administrador.</entry_point>
     <tabs>
-      <tab id="estado" label="Estado" default="true">V9.1 — última
+      <tab id="estado" label="Estado">V9.1 — última
         corrida, contadores, semilla, sesión, errores.</tab>
-      <tab id="no-resueltos" label="Reportes no resueltos">V9.2 —
+      <tab id="no-resueltos" label="Reportes no resueltos" default="true">V9.2 —
         tarjetas candidatas a daño con selección múltiple.</tab>
       <tab id="estadisticas" label="Estadísticas">V9.3 — conteos por
         etiqueta, tendencias, top habitaciones (drill-down →
@@ -420,9 +431,11 @@
       20261022). Los triggers de auditoría y Evento 5 existentes cubren el
       alta; la revisión (convertir/descartar) es 100% del M2 sin
       cambios.</from>
-    <from module="T1">login-custom/auth-refresh reutilizados por
-      apps/dashboard (misma lib/auth.ts); el acceso exige
-      has_role('administrador'); se crea 1 fila en users SIN rol —
+    <from module="T1">login-custom/auth-refresh reutilizados por la
+      sección /app/externos de apps/web (misma lib/auth.ts — sin copias);
+      el acceso exige has_role('administrador'), excepto
+      "Reportes no resueltos" que también abre para mantenimiento
+      (unificación); se crea 1 fila en users SIN rol —
       usuario sistema "Reportes Externos" para reported_by (script estilo
       create-admin.mjs, decisión 9.9).</from>
     <from module="T2">SIN eventos nuevos (catálogo 1–12 intacto, sin
@@ -499,8 +512,9 @@
       necesita más tendencia en V9.3.</item>
     <item>Zona horaria del cron semanal: asumida UTC-6 ('0 13 * * 1') —
       confirmar con el hotel.</item>
-    <item>Extraer lib/auth.ts a packages/shared (web + dashboard) — hoy
-      se copia al tablero.</item>
+    <item>RESUELTO (unificación) — lib/auth.ts ya no se copia: el módulo
+      vive en apps/web y usa su auth directamente (el extraerlo a
+      packages/shared dejó de hacer falta).</item>
     <item>Export del Explorador/Estadísticas a PDF/Excel (utilitario F7.3
       ya existente) si el usuario lo pide.</item>
     <item>Alerta inmediata de reportes urgentes nuevos (hoy: tablero +

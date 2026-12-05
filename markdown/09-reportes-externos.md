@@ -9,11 +9,11 @@
 
   <goal>Sincronizar periódicamente los reportes de la app web externa de
     Playa Blanca, clasificarlos con Gemini en etiquetas configurables por el
-    usuario (multi-etiqueta, TODOS los reportes etiquetados), exponer en un
-    tablero aparte —con login del CMMS y rol Administrador— la sección
+    usuario (multi-etiqueta, TODOS los reportes etiquetados), exponer en el
+    CMMS (sección /app/externos, rol Administrador) la vista
     "Reportes no resueltos" como candidatos a EXPORT MANUAL a damage_reports
     del CMMS, más estadísticas con drill-down, explorador de reportes y
-    email semanal. Infraestructura $0 (Supabase + Vercel + Brevo + Gemini
+    email semanal. Infraestructura $0 (Supabase + Brevo + Gemini
     free).</goal>
 
   <decisions_taken>
@@ -69,7 +69,10 @@
       — SIN contraseña estática nueva. Todas las tablas del módulo con RLS
       `has_role('administrador')`; el front NUNCA lleva la service role key
       (proxy same-origin a Supabase igual que apps/web: rewrites vercel.json
-      + proxy de Vite en dev).</decision>
+      + proxy de Vite en dev).
+      ACTUALIZADO (unificación 2026-12): el tablero pasó a ser la sección
+      /app/externos de apps/web y apps/dashboard + su proyecto Vercel se
+      eliminaron — ver ui_changes.</decision>
     <decision n="9.7">EMAIL SEMANAL CON DESTINATARIOS EN PANTALLA DE
       CONFIGURACIÓN (user: "frecuencia semanal" + "Colocar como opcion en la
       pantalla de configuracion"): pg_cron lunes 7:00 AM hora local
@@ -80,7 +83,8 @@
       (patrón send-scheduled-report).</decision>
     <decision n="9.8">INFRAESTRUCTURA $0 — SOLO LO QUE YA EXISTE: el job
       corre en Supabase Edge Functions + pg_cron (mismo patrón que M1–M7),
-      sync cada 30 min (`*/30 * * * *`), tablero en Vercel Hobby, correos
+      sync cada 30 min (`*/30 * * * *`), tablero en el CMMS (apps/web —
+      sin Vercel desde la unificación), correos
       con Brevo (ya integrado), LLM con Gemini free tier (API key propia del
       user). LLM en LOTES con tope configurable (report_settings
       .llm_batch_size / llm_max_per_run) para no romper el rate limit del
@@ -158,9 +162,10 @@
         reporte del CMMS.</post>
     </export>
 
-    <dashboard>apps/dashboard (Vite + React, igual que apps/web): login
-      CMMS → V9.1 Estado · V9.2 Reportes no resueltos · V9.3 Estadísticas ·
-      V9.4 Explorador · V9.5 Etiquetas · V9.6 Configuración.</dashboard>
+    <dashboard>apps/web → /app/externos/* (misma Vite + React app del
+      CMMS): login CMMS → V9.1 Estado · V9.2 Reportes no resueltos ·
+      V9.3 Estadísticas · V9.4 Explorador · V9.5 Etiquetas ·
+      V9.6 Ajustes.</dashboard>
 
     <email>HTML inline (sin adjunto): totales de la semana, conteo por
       etiqueta, no resueltos &gt; 5 h, top habitaciones; destinatarios de
@@ -170,12 +175,13 @@
   </scope>
 
   <ui_changes>
-    <change>Nuevo workspace apps/dashboard (proyecto Vercel aparte) — NO
-      se toca apps/web ni su menú lateral: el módulo es una aplicación
-      independiente con login propio (mismo backend de auth del
-      CMMS).</change>
-    <change>apps/web sin cambios de navegación; el KPI "OTs por origen" de
-      M7 ya soporta origin='external_app' (el "futuro" de la spec queda
+    <change>Unificación (2026-12): el módulo vive en apps/web bajo
+      /app/externos/* — grupo "Reportes Externos" en el menú lateral
+      (rol Administrador ve las 6 vistas; mantenimiento solo "Reportes no
+      resueltos"). El antiguo workspace apps/dashboard y su proyecto Vercel
+      fueron eliminados.</change>
+    <change>El KPI "OTs por origen" de M7 ya soporta
+      origin='external_app' (el "futuro" de la spec queda
       materializado).</change>
   </ui_changes>
 
@@ -183,16 +189,16 @@
     <secrets supabase="PB_REPORT_USERNAME, PB_REPORT_PASSWORD, GEMINI_API_KEY, BREVO_API_KEY (ya existente)">
       Credenciales de la web externa (frank.mendoza) y key de Gemini como
       secretos de Supabase — nunca en el repo ni en el front.</secrets>
-    <secrets vercel="VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY">
-      Solo anon key en el tablero: todo pasa por RLS; sin service role en
+    <secrets front="VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY">
+      Solo anon key en apps/web: todo pasa por RLS; sin service role en
       el bundle.</secrets>
     <cron>pg_cron '*/30 * * * *' → net.http_post → report-sync (scrape +
       clasificación). · pg_cron '0 13 * * 1' (lunes 7:00 AM, UTC-6) →
       report-email (semanal). Mismo patrón cron.schedule de M1–M7.</cron>
     <deploy>migración m9 (tablas + seeds + RLS + crons) · supabase
       functions deploy report-sync report-export report-email · script de
-      usuario sistema · proyecto Vercel de apps/dashboard con sus
-      rewrites.</deploy>
+      usuario sistema · build de apps/web (sin proyecto Vercel
+      propio).</deploy>
   </config_and_scheduling>
 
   <acceptance>
@@ -219,7 +225,7 @@
     <case>RLS: un usuario no administrador no puede leer ni escribir las 6
       tablas; el tablero funciona con solo la anon key (sin service
       role).</case>
-    <case>typecheck / lint / build de apps/dashboard ✓.</case>
+    <case>typecheck / lint / build de apps/web ✓.</case>
   </acceptance>
 
   <out_of_scope>
@@ -242,8 +248,9 @@
       más tendencia (hoy: 100 + nuevos — decisión 9.2).</item>
     <item>Zona horaria del cron semanal asumida UTC-6 ('0 13 * * 1') —
       confirmar con el hotel y ajustar el número si cambia.</item>
-    <item>Extraer lib/auth.ts a packages/shared para compartirlo entre
-      apps/web y apps/dashboard (hoy se copia al tablero).</item>
+    <item>RESUELTO (unificación) — lib/auth.ts ya no se copia: el módulo
+      vive en apps/web y usa su auth directamente (el extraerlo a
+      packages/shared dejó de hacer falta).</item>
     <item>Refinar las descripciones de las etiquetas con la operación
       real (precisión del clasificador LLM).</item>
     <item>Alerta inmediata de reportes URGENTES nuevos (hoy: solo

@@ -51,10 +51,11 @@ Contexto, alcance, stack y reglas generales del proyecto. Fuente de verdad para 
       cerrado) para sincronizar automáticamente estados OOO/OOS de habitaciones.</item>
     <item>RESUELTO — integración con la app web externa de reportes de
       incidencias: Módulo 9 (scrape programado cada 30 min, clasificación
-      con Gemini en etiquetas configurables, tablero apps/dashboard con
-      login del CMMS + rol Administrador, export manual a damage_reports y
-      email semanal). Se resolvió por scrape HTTP, no por API (la web no
-      expone una) — decisiones 9.1–9.10 en
+      con Gemini en etiquetas configurables, sección /app/externos del
+      CMMS — unificada desde el antiguo apps/dashboard — con rol
+      Administrador, export manual a damage_reports y email semanal).
+      Se resolvió por scrape HTTP, no por API (la web no expone una) —
+      decisiones 9.1–9.10 en
       [09-reportes-externos](09-reportes-externos.md).</item>
     <item>Evaluar en el futuro: integración con canal de mensajería tipo
       WhatsApp Business API como canal adicional de notificaciones (el campo

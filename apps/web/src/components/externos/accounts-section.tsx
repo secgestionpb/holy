@@ -260,7 +260,7 @@ export default function AccountsSection() {
                         </div>
                         {usedFallback && (
                           <div className="text-xs text-destructive">
-                            sin cuenta válida — se usó la del scraper
+                            credenciales inválidas o sin cuenta — se usó la cuenta del scraper
                           </div>
                         )}
                       </TableCell>
@@ -279,6 +279,9 @@ export default function AccountsSection() {
                         )}
                         <div className="mt-1 text-xs text-muted-foreground">
                           {fmtDateTime(account.last_login_at)}
+                        </div>
+                        <div className="text-xs text-muted-foreground/80">
+                          caduca {fmtDateTime(account.cookie_expires_at)}
                         </div>
                       </TableCell>
                       <TableCell>

@@ -87,7 +87,7 @@ export default function ReportesApp() {
       {reports.length === 0 && !error && (
         <Card>
           <CardContent className="py-10 text-center text-sm text-muted-foreground">
-            Sin reportes pendientes del app. 🎉
+            Sin reportes pendientes del app
           </CardContent>
         </Card>
       )}

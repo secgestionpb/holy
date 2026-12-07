@@ -137,11 +137,11 @@ export default function ResolveDialog({ report, open, onOpenChange, onResolved }
         return
       }
       if (result.push_status === 'failed') {
-        toast.success('Reporte resuelto.', {
-          description: 'El cierre en la web externa falló: se reintentará automáticamente.',
+        toast.success('Reporte resuelto', {
+          description: 'Se reintentará el cierre en la web.',
         })
       } else {
-        toast.success('Reporte resuelto.')
+        toast.success('Reporte resuelto')
       }
       onResolved()
       handleClose(false)

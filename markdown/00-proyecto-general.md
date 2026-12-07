@@ -12,8 +12,10 @@ Contexto, alcance, stack y reglas generales del proyecto. Fuente de verdad para 
     (Property Management System) del hotel, ya que el PMS actual es cerrado y no
     expone API. La integración con el sistema externo de reportes de
     incidencias (app web ya existente) SÍ está implementada en el Módulo 9
-    (scrape programado cada 30 min + tablero propio con login del CMMS —
-    la web no expone API, así que la integración es por lectura).
+    (scrape programado cada 60 s + tablero propio con login del CMMS +
+    resolución desde el CMMS con write-back a la web —
+    la web no expone API de lectura propia, así que la integración es
+    por scrape; el cierre usa su endpoint /resolve).
   </description>
   <stack>
     <architecture>Monorepo</architecture>
@@ -50,12 +52,14 @@ Contexto, alcance, stack y reglas generales del proyecto. Fuente de verdad para 
     <item>Evaluar en el futuro: integración por API con el PMS del hotel (hoy
       cerrado) para sincronizar automáticamente estados OOO/OOS de habitaciones.</item>
     <item>RESUELTO — integración con la app web externa de reportes de
-      incidencias: Módulo 9 (scrape programado cada 30 min, clasificación
+      incidencias: Módulo 9 (scrape programado cada 60 s, clasificación
       con Gemini en etiquetas configurables, sección /app/externos del
       CMMS — unificada desde el antiguo apps/dashboard — con rol
-      Administrador, export manual a damage_reports y email semanal).
-      Se resolvió por scrape HTTP, no por API (la web no expone una) —
-      decisiones 9.1–9.10 en
+      Administrador, export manual a damage_reports y email semanal;
+      iteración 2: bandeja "Reportes del App" para resolver con evidencia
+      desde el CMMS escribiendo de vuelta a la web con credenciales por
+      usuario). Se resolvió por scrape HTTP, no por API de lectura (la
+      web no expone una) — decisiones 9.1–9.28 en
       [09-reportes-externos](09-reportes-externos.md).</item>
     <item>Evaluar en el futuro: integración con canal de mensajería tipo
       WhatsApp Business API como canal adicional de notificaciones (el campo
@@ -127,9 +131,10 @@ Contexto, alcance, stack y reglas generales del proyecto. Fuente de verdad para 
       nuevas)</module>
     <module n="9" name="Reportes Externos">spec:
       [09-reportes-externos](09-reportes-externos.md) · flujos:
-      [09-reportes-externos-flujos](09-reportes-externos-flujos.md) · BD: 6
+      [09-reportes-externos-flujos](09-reportes-externos-flujos.md) · BD: 8
       (report_labels, scraped_reports, scraped_report_labels,
-      scraper_runs, scraper_state, report_settings)</module>
+      scraper_runs, scraper_state, report_settings, external_accounts,
+      external_sessions)</module>
     <module n="T1" name="Usuarios y Roles">spec:
       [T1-usuarios-y-roles](T1-usuarios-y-roles.md) · flujos:
       [T1-usuarios-y-roles-flujos](T1-usuarios-y-roles-flujos.md) · BD: 4
@@ -145,7 +150,7 @@ Contexto, alcance, stack y reglas generales del proyecto. Fuente de verdad para 
       (audit_log)</module>
     <stack>[stack-tecnologico](stack-tecnologico.md) (arquitectura, capas,
       tier gratuito, restricciones)</stack>
-    <total_bd>45 archivos en markdown/BD/ (tablas principales +
+    <total_bd>47 archivos en markdown/BD/ (tablas principales +
       hermanas incluidas en su archivo padre).</total_bd>
   </entregables_index>
 

@@ -34,7 +34,7 @@ CREATE INDEX idx_scraper_runs ON scraper_runs (started_at DESC);
 ## Reglas y notas
 
 - **Append-only**: INSERT solo del service role (report-sync); UPDATE/DELETE prohibidos para todos — es la auditoría operativa del job.
-- **Una fila por corrida** (cron cada 30 min → ~48/día): V9.1 muestra las últimas; el email semanal resume las de la semana.
+- **Una fila por corrida** (cron cada 60 s → ~1,440/día): V9.1 muestra las últimas; el email semanal resume las de la semana.
 - **`partial` no es error fatal**: significa "scrape OK, clasificación incompleta" (cuota de Gemini free) — la siguiente corrida retoma la cola (decisión 9.8). El banner de V9.1 lo muestra como aviso.
 - **`running` huérfano**: si la Edge Function muere a mitad de corrida, la próxima ejecución marca como `failed` las filas `running` con `started_at` antiguo antes de insertar la suya.
 - **`classified_count`** mide el avance de F9.2 (reportes que salieron de `llm_classified_at IS NULL`) — sirve para vigilar que la cola llegue a 0 (banner "N sin etiquetar" de V9.1).

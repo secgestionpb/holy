@@ -38,6 +38,7 @@ import ExternosEstadisticas from '@/pages/externos-estadisticas'
 import ExternosExplorador from '@/pages/externos-explorador'
 import ExternosEtiquetas from '@/pages/externos-etiquetas'
 import ExternosNoResueltos from '@/pages/externos-no-resueltos'
+import ReportesApp from '@/pages/reportes-app'
 import { refreshSession } from '@/lib/auth'
 import { isAdmin, useAuth } from '@/lib/auth-store'
 
@@ -110,6 +111,17 @@ function RequireQuality({ children }: { children: ReactNode }) {
 function RequireExternalAccess({ children }: { children: ReactNode }) {
   const roles = useAuth((s) => s.roles)
   if (!isAdmin(roles) && !roles.includes('mantenimiento')) return <Navigate to="/app" replace />
+  return children
+}
+
+/**
+ * "Reportes del App" (V9.7 — decisión 9.22): administrador + mantenimiento
+ * + técnico; calidad NO tiene acceso a la bandeja de resolución.
+ */
+function RequireAppReports({ children }: { children: ReactNode }) {
+  const roles = useAuth((s) => s.roles)
+  const allowed = isAdmin(roles) || roles.includes('mantenimiento') || roles.includes('tecnico')
+  if (!allowed) return <Navigate to="/app" replace />
   return children
 }
 
@@ -402,6 +414,14 @@ export default function App() {
               }
             />
           </Route>
+          <Route
+            path="reportes-app"
+            element={
+              <RequireAppReports>
+                <ReportesApp />
+              </RequireAppReports>
+            }
+          />
         </Route>
         <Route
           path="/cambio-clave"

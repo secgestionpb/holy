@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { toast } from 'sonner'
+import AccountsSection from '@/components/externos/accounts-section'
 import {
   fetchScraperState,
   fetchSettings,
@@ -282,7 +283,9 @@ export default function Configuracion() {
             </CardHeader>
             <CardContent className="space-y-2 text-sm text-muted-foreground">
               <p>
-                Frecuencia: <span className="font-medium text-foreground">cada 30 minutos</span>
+                Frecuencia:{' '}
+                <span className="font-medium text-foreground">cada 60 segundos</span>{' '}
+                <span className="text-xs">(decisión 9.19)</span>
               </p>
               <p>
                 Fuente: <span className="font-medium text-foreground">playa-blanca-reportes.vercel.app</span>
@@ -303,6 +306,9 @@ export default function Configuracion() {
           </Card>
         </div>
       )}
+
+      {/* S9.1 — Cuentas externas (decisión 9.18): mapeo usuario → cuenta */}
+      <AccountsSection />
     </div>
   )
 }

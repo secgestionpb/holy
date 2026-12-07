@@ -14,6 +14,7 @@ import {
   ScrollText,
   Settings,
   ShieldCheck,
+  Smartphone,
   Tags,
   TriangleAlert,
   Truck,
@@ -123,6 +124,8 @@ export default function AppLayout() {
   const admin = isAdmin(roles)
   const maintenance = roles.includes('mantenimiento')
   const technicianOnly = roles.length > 0 && roles.every((role) => role === 'tecnico')
+  // "Reportes del App" (V9.7 — decisión 9.22): admin + mantenimiento + técnico
+  const canAppReports = admin || maintenance || roles.includes('tecnico')
   const [activeCount, setActiveCount] = useState<number | null>(null)
   const [pendingReports, setPendingReports] = useState<number | null>(null)
 
@@ -176,6 +179,12 @@ export default function AppLayout() {
           ) : undefined,
         },
         { to: '/app/preventivo', label: 'Preventivo', icon: CalendarDays },
+        {
+          to: '/app/reportes-app',
+          label: 'Reportes del App',
+          icon: Smartphone,
+          show: canAppReports,
+        },
       ],
     },
     {

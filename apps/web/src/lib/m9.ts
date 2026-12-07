@@ -38,6 +38,8 @@ export type ScrapedReport = {
   damage_exported_at: string | null
   damage_report_id: string | null
   scraped_report_labels?: LabelLink[]
+  /** Payload crudo de la web (attempts, resolutionImageUrl, … — M9.5). */
+  raw?: Record<string, unknown> | null
 }
 
 export type ScraperRun = {
@@ -103,6 +105,17 @@ async function getJson<T>(path: string, fallback: string): Promise<T> {
   return (await response.json()) as T
 }
 
+/** POST con body JSON vacío — patrón para funciones RPC sin argumentos. */
+async function rpcPost<T>(path: string, fallback: string): Promise<T> {
+  const response = await apiFetch(path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: '{}',
+  })
+  if (!response.ok) throw new Error(await restErrorMessage(response, fallback))
+  return (await response.json()) as T
+}
+
 const LABELS_SELECT =
   '*,scraped_report_labels(label_id,source,report_labels(id,name,damage_eligible,is_active))'
 
@@ -134,6 +147,24 @@ export async function fetchUnresolved(minAgeHours: number): Promise<ScrapedRepor
     source_created_at: `lt.${cutoff}`,
     order: 'source_created_at.desc',
     limit: '500',
+  })
+  return getJson(`/rest/v1/scraped_reports?${params}`, 'No se pudieron cargar los reportes.')
+}
+
+// ============ V9.7 — Bandeja "Reportes del App" (decisión 9.22) ============
+
+/**
+ * Filtro de la bandeja: resolved=false + sin exportar, SIN el filtro de
+ * antigüedad de V9.2 (esta vista muestra TODOS los no resueltos), orden
+ * SIEMPRE decreciente por source_created_at (9.19).
+ */
+export async function fetchAppInbox(): Promise<ScrapedReport[]> {
+  const params = new URLSearchParams({
+    select: LABELS_SELECT,
+    resolved: 'is.false',
+    damage_exported_at: 'is.null',
+    order: 'source_created_at.desc',
+    limit: '200',
   })
   return getJson(`/rest/v1/scraped_reports?${params}`, 'No se pudieron cargar los reportes.')
 }
@@ -339,6 +370,119 @@ export async function removeLabel(reportId: string, labelId: string): Promise<{ 
 
 async function requeueUnlabeled(): Promise<void> {
   await apiFetch('/rest/v1/rpc/fn_requeue_unlabeled_reports', { method: 'POST' })
+}
+
+// ============ F9.8 — Resolución desde el CMMS (Edge Function) ============
+
+export type ResolveResult = {
+  ok: boolean
+  push_status?: 'ok' | 'failed'
+  push_error?: string
+  resolved_via?: 'user' | 'scraper_fallback' | null
+  evidence_path?: string
+  message?: string
+  error?: string
+}
+
+/**
+ * F9.8: multipart a report-resolve (reportId, notes, image) con el JWT del
+ * usuario; el servidor re-valida y escribe el cierre en la web externa.
+ * push_status='failed' NO es error para el usuario: la resolución local
+ * quedó y F9.9 reintenta (9.28) — el caller solo avisa.
+ */
+export async function resolveReport(input: {
+  reportId: string
+  notes: string
+  file: File
+}): Promise<ResolveResult> {
+  const form = new FormData()
+  form.append('reportId', input.reportId)
+  form.append('notes', input.notes)
+  form.append('image', input.file)
+  // Sin Content-Type: el browser pone el boundary del multipart
+  const response = await apiFetch('/functions/v1/report-resolve', { method: 'POST', body: form })
+  const data = (await response.json().catch(() => null)) as ResolveResult | null
+  if (!data) return { ok: false, message: 'No se pudo resolver el reporte.' }
+  if (!data.ok) {
+    return { ok: false, message: data.message ?? data.error ?? 'No se pudo resolver el reporte.' }
+  }
+  return data
+}
+
+// ============ S9.1 — Cuentas externas (V9.6 — decisión 9.18) ============
+
+export type ExternalAccount = {
+  user_id: string
+  full_name: string | null
+  email: string
+  pb_username: string
+  is_active: boolean
+  last_login_at: string | null
+  cookie_expires_at: string | null
+  session_active: boolean
+  created_at: string
+  updated_at: string
+}
+
+/** La tabla no tiene policies: la ÚNICA lectura admin es esta función. */
+export function fetchExternalAccounts(): Promise<ExternalAccount[]> {
+  return rpcPost<ExternalAccount[]>(
+    '/rest/v1/rpc/fn_v9_external_accounts',
+    'No se pudieron cargar las cuentas externas.',
+  )
+}
+
+export type CmmsResolve = {
+  resolved_by_cmms: string | null
+  resolved_at: string | null
+  resolve_push_status: string | null
+  resolve_push_error: string | null
+  resolved_via: string | null
+}
+
+/** Últimos resolves hechos desde el CMMS — estado del push por cuenta (S9.1). */
+export function fetchCmmsResolves(limit = 100): Promise<CmmsResolve[]> {
+  const params = new URLSearchParams({
+    select: 'resolved_by_cmms,resolved_at,resolve_push_status,resolve_push_error,resolved_via',
+    resolved_source: 'eq.cmms',
+    order: 'resolved_at.desc',
+    limit: String(limit),
+  })
+  return getJson(`/rest/v1/scraped_reports?${params}`, 'No se pudo leer el historial de resoluciones.')
+}
+
+export type AccountActionResult = { ok: boolean; message?: string }
+
+/** CRUD vía Edge Function report-accounts (la contraseña NUNCA viaja de vuelta). */
+export async function saveExternalAccount(input: {
+  action: 'create' | 'update' | 'delete'
+  userId: string
+  pbUsername?: string
+  pbPassword?: string
+  isActive?: boolean
+}): Promise<AccountActionResult> {
+  const response = await apiFetch('/functions/v1/report-accounts', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  })
+  const data = (await response.json().catch(() => null)) as
+    | { ok?: boolean; message?: string; error?: string }
+    | null
+  if (!response.ok || !data?.ok) {
+    return { ok: false, message: data?.message ?? data?.error ?? 'No se pudo guardar la cuenta.' }
+  }
+  return { ok: true }
+}
+
+export type SimpleUser = { id: string; full_name: string | null; email: string; is_active: boolean }
+
+/** Usuarios del CMMS para el select de alta de cuentas (M9.7). */
+export function fetchUsersForAccounts(): Promise<SimpleUser[]> {
+  return getJson(
+    '/rest/v1/users?select=id,full_name,email,is_active&order=full_name.asc',
+    'No se pudieron cargar los usuarios.',
+  )
 }
 
 // ============ F9.3 — Export manual (Edge Function con re-validación) ============

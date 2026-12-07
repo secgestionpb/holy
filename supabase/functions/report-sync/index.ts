@@ -1,9 +1,11 @@
-// Edge Function: report-sync (F9.1 + F9.2 — Módulo 9)
-// dispatch (pg_cron '*/30', sin auth): login a la web externa → GET /api/reports
-// → semilla (100) / upsert de nuevos + estado → clasificación Gemini en lotes
-// → log en scraper_runs (success | partial | failed).
+// Edge Function: report-sync (F9.1 + F9.2 + F9.9 — Módulo 9)
+// dispatch (pg_cron '* * * * *' cada 60 s, sin auth): login a la web externa →
+// GET /api/reports → semilla (100) / upsert de nuevos + estado (sin pisar
+// resoluciones CMMS — 9.20) → reintento de pushes pendientes (F9.9) →
+// clasificación Gemini en lotes → log en scraper_runs (success | partial | failed).
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { jsonResponse } from "../_shared/cookies.ts";
+import { pbLogin, pushResolveForUser } from "../_shared/pbweb.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -51,34 +53,9 @@ type State = {
 
 // ============ Login / fetch de la web externa (F9.1) ============
 
-function parseSetCookie(resp: Response): { value: string; maxAge: number | null } | null {
-  // getSetCookie() evita partir el header en comas (Expires=Wed, 01 ...)
-  const cookies = typeof resp.headers.getSetCookie === "function"
-    ? resp.headers.getSetCookie()
-    : [resp.headers.get("set-cookie") ?? ""];
-  const pb = cookies.find((c) => c.startsWith("pb_session="));
-  if (!pb) return null;
-  const value = pb.slice("pb_session=".length).split(";")[0];
-  const maxAgeMatch = pb.match(/Max-Age=(\d+)/i);
-  return { value, maxAge: maxAgeMatch ? Number(maxAgeMatch[1]) : null };
-}
-
 async function login(): Promise<{ cookie: string; expiresAt: string | null }> {
   if (!PB_USERNAME || !PB_PASSWORD) throw new Error("Faltan secretos PB_REPORT_USERNAME/PB_REPORT_PASSWORD.");
-  const resp = await fetch(`${PB_BASE}/api/login`, {
-    method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({ username: PB_USERNAME, password: PB_PASSWORD, next: "/" }),
-    redirect: "manual",
-  });
-  const parsed = parseSetCookie(resp);
-  if (!parsed?.value) {
-    throw new Error(`Login rechazado por la web externa (HTTP ${resp.status}).`);
-  }
-  const expiresAt = parsed.maxAge
-    ? new Date(Date.now() + parsed.maxAge * 1000).toISOString()
-    : null;
-  return { cookie: parsed.value, expiresAt };
+  return pbLogin(PB_USERNAME, PB_PASSWORD);
 }
 
 async function fetchReports(cookie: string): Promise<WebReport[]> {
@@ -131,6 +108,9 @@ function toRow(r: WebReport) {
     resolved_at: r.resolvedAt ?? null,
     resolved_by: r.resolvedBy ?? null,
     resolution_notes: r.resolutionNotes ?? null,
+    // Primera vez que la web refleja el cierre → 'web' (9.20); los
+    // INSERT de semilla/nuevos son los únicos que lo escriben vía toRow
+    resolved_source: r.resolved === true ? "web" : null,
     raw: r as unknown as Record<string, unknown>,
   };
 }
@@ -139,6 +119,12 @@ const STATE_FIELDS = [
   "description", "image_url", "room_number", "urgent", "created_by",
   "resolved", "resolved_at", "resolved_by", "resolution_notes", "raw",
 ] as const;
+
+// Campos que pertenecen a la RESOLUCIÓN: jamás se pisan cuando
+// resolved_source = 'cmms' (anti-sobreescritura — decisión 9.20)
+const RESOLUTION_FIELDS = new Set<string>([
+  "resolved", "resolved_at", "resolved_by", "resolution_notes",
+]);
 
 /** JSON.stringify con claves ordenadas — jsonb reordena claves al guardar. */
 function stableStringify(value: unknown): string {
@@ -194,7 +180,7 @@ async function syncReports(reports: WebReport[], state: State, settings: Setting
     // con el tiempo la lista crecería sin límite y rompería la URL).
     const { data: existing, error: exErr } = await svc
       .from("scraped_reports")
-      .select(`id, ${STATE_FIELDS.join(", ")}`)
+      .select(`id, resolved_source, ${STATE_FIELDS.join(", ")}`)
       .gte("source_created_at", cutoff)
       .limit(5000); // PostgREST corta en 1000 sin límite explícito
     if (exErr) throw new Error(`Select existentes: ${exErr.message}`);
@@ -210,10 +196,27 @@ async function syncReports(reports: WebReport[], state: State, settings: Setting
         inserts.push(row);
         continue;
       }
-      const changed = STATE_FIELDS.some(
+      // 9.20 — anti-sobreescritura: una resolución hecha desde el CMMS
+      // jamás se revierte con lo que diga la web (solo se reflejan los
+      // demás campos: descripción, habitación, raw, …).
+      const prevSource = (prev.resolved_source ?? null) as string | null;
+      const isCmms = prevSource === "cmms";
+      const effective = isCmms
+        ? STATE_FIELDS.filter((f) => !RESOLUTION_FIELDS.has(f))
+        : STATE_FIELDS;
+      // La web resolvió un reporte que aún no marcaba origen → 'web'
+      const extra: Record<string, unknown> = {};
+      if (!isCmms && r.resolved === true && !prevSource) {
+        extra.resolved_source = "web";
+      }
+      const changed = effective.some(
         (f) => normField(f, prev[f]) !== normField(f, row[f]),
-      );
-      if (changed) updates.push({ id: r.id, ...row });
+      ) || Object.keys(extra).length > 0;
+      if (!changed) continue;
+      const fields: Record<string, unknown> = { id: r.id };
+      for (const f of effective) fields[f] = row[f];
+      Object.assign(fields, extra);
+      updates.push(fields);
     }
 
     if (inserts.length > 0) {
@@ -232,6 +235,98 @@ async function syncReports(reports: WebReport[], state: State, settings: Setting
   }
 
   return { newCount, updatedCount, cutoff };
+}
+
+// ============ Reintento de push pendiente (F9.9) ============
+
+type PushRetryRow = {
+  id: string;
+  resolution_notes: string | null;
+  cmms_evidence_path: string | null;
+  resolved_by_cmms: string | null;
+  resolve_push_error: string | null;
+};
+
+// Errores permanentes: NO se reintenta en bucle cada 60 s (404 = borrado
+// en la web; [evidencia] = la foto ya no está en Storage) — revisión manual.
+const PERMANENT_PUSH_ERROR = /^\[(404|evidencia)\]/;
+
+async function markPush(
+  id: string,
+  status: "ok" | "failed",
+  message: string | null,
+): Promise<void> {
+  const { error } = await svc.from("scraped_reports").update({
+    resolve_push_status: status,
+    resolve_push_error: message,
+  }).eq("id", id);
+  if (error) throw new Error(`Marcar push (${id}): ${error.message}`);
+}
+
+async function retryPendingPushes(): Promise<{
+  attempted: number; ok: number; failed: number; skipped: number;
+}> {
+  const { data: rows, error } = await svc
+    .from("scraped_reports")
+    .select("id, resolution_notes, cmms_evidence_path, resolved_by_cmms, resolve_push_error")
+    .eq("resolved_source", "cmms")
+    .in("resolve_push_status", ["pending", "failed"])
+    .order("resolved_at", { ascending: true })
+    .limit(50); // tope por corrida (60 s) — el resto va en la siguiente
+  if (error) throw new Error(`Cola de push: ${error.message}`);
+
+  const pending = ((rows ?? []) as PushRetryRow[]).filter(
+    (r) => !PERMANENT_PUSH_ERROR.test(r.resolve_push_error ?? ""),
+  );
+  const skipped = (rows?.length ?? 0) - pending.length;
+  let ok = 0;
+  let failed = 0;
+
+  for (const row of pending) {
+    try {
+      // Evidencia original del resolve (ot_evidencias/<report_id>/…)
+      if (!row.cmms_evidence_path) {
+        await markPush(row.id, "failed", "[evidencia] Sin evidencia registrada.");
+        failed++;
+        continue;
+      }
+      const objectPath = row.cmms_evidence_path.replace(/^ot_evidencias\//, "");
+      const { data: blob, error: dlErr } = await svc.storage
+        .from("ot_evidencias").download(objectPath);
+      if (!blob) {
+        await markPush(row.id, "failed", `[evidencia] No se pudo leer: ${dlErr?.message ?? ""}`);
+        failed++;
+        continue;
+      }
+      // resolved_by_cmms = email del usuario que resolvió → sus
+      // credenciales; si ya no existe en el CMMS → fallback scraper (9.18)
+      let userId: string | null = null;
+      if (row.resolved_by_cmms) {
+        const { data: usr } = await svc.from("users")
+          .select("id").eq("email", row.resolved_by_cmms).maybeSingle();
+        userId = usr?.id ?? null;
+      }
+      const push = await pushResolveForUser({
+        userId,
+        reportId: row.id,
+        notes: row.resolution_notes ?? "",
+        imageBytes: new Uint8Array(await blob.arrayBuffer()),
+        imageMime: blob.type || "image/jpeg",
+      });
+      await markPush(row.id, push.status, push.message);
+      if (push.ok) ok++;
+      else failed++;
+    } catch (err) {
+      // fallo transitorio (red/BD) → se reintenta en la siguiente corrida
+      failed++;
+      const msg = err instanceof Error ? err.message : String(err);
+      await svc.from("scraped_reports").update({
+        resolve_push_status: "failed",
+        resolve_push_error: msg.slice(0, 500),
+      }).eq("id", row.id);
+    }
+  }
+  return { attempted: pending.length, ok, failed, skipped };
 }
 
 // ============ Clasificación con Gemini (F9.2) ============
@@ -426,6 +521,9 @@ Deno.serve(async (req) => {
       reports, state as State, settings as Settings,
     );
 
+    // F9.9: reintenta los cierres que fallaron en la web (cada 60 s)
+    const pushRetry = await retryPendingPushes();
+
     const cls = await classifyQueue(settings as Settings);
 
     const status: "success" | "partial" =
@@ -436,12 +534,14 @@ Deno.serve(async (req) => {
     }, cls.error, {
       re_login: reLoggedIn,
       seed_cutoff_at: cutoff,
+      push_retry: pushRetry,
     });
 
     return jsonResponse(req, {
       ok: true, status,
       fetched: reports.length, new: newCount, updated: updatedCount,
       classified: cls.classified, error: cls.error,
+      push_retry: pushRetry,
     });
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);

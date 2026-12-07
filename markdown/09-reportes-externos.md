@@ -29,7 +29,7 @@
       para INGERIR: no se modifica ni se le agregan endpoints.
       Re-login automático cuando la cookie expira (scraper_state).
       ACTUALIZADO (9.17): el CMMS ESCRIBE en la web por el endpoint ya
-      existente POST /api/purchases/&lt;id&gt;/resolve — la web sigue sin
+      existente POST /api/reports/&lt;id&gt;/resolve — la web sigue sin
       desarrollarse, solo se usa lo que ya expone.</decision>
     <decision n="9.2">SEMILLA = ÚLTIMOS 100 REPORTES + SOLO NUEVOS A PARTIR
       DE LA FECHA (user: "toma los ultimos 100 solamente. Tomaremos en
@@ -113,7 +113,7 @@
       subiendo la evidencia… en lugar de la app donde fueron creados" +
       "escribir de vuelta a la web externa"): el CMMS pasa a ser un
       segundo punto de gestión. El cierre usa el endpoint EXISTENTE
-      POST /api/purchases/&lt;uuid&gt;/resolve de la web (multipart:
+      POST /api/reports/&lt;uuid&gt;/resolve de la web (multipart:
       `resolved` + `notes` + `image`, cookie `pb_session` — contrato
       verificado por sondeo en sesión: validación en orden
       resolved → notes → image → 404). La web externa NO se modifica
@@ -266,7 +266,7 @@
       <push>POST /functions/v1/report-resolve (JWT + rol) → sube foto a
         ot_evidencias → login con las credenciales del usuario
         (external_accounts/external_sessions; fallback scraper) → POST
-        /api/purchases/&lt;id&gt;/resolve (multipart resolved=true,
+        /api/reports/&lt;id&gt;/resolve (multipart resolved=true,
         notes, image) → UPDATE scraped_reports (resolved_source='cmms',
         resolved_by_cmms, cmms_evidence_path, resolve_push_status).</push>
       <cuentas>V9.6 "Cuentas externas": alta/baja por Administrador de
@@ -370,7 +370,7 @@
     <item>Export automático a damage_reports (decisión 9.5 — hoy es
       manual, a elección del usuario).</item>
     <item>Desarrollar/modificar la web externa: se usa el endpoint
-      existente /api/purchases/&lt;id&gt;/resolve; no se le agregan
+      existente /api/reports/&lt;id&gt;/resolve; no se le agregan
       endpoints nuevos (decisión 9.17). La lectura sigue siendo el
       GET /api/reports.</item>
     <item>Descarga de las fotos ORIGINALES de la web a Storage propio

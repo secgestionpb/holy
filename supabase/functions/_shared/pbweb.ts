@@ -135,7 +135,7 @@ export async function pushResolve(opts: {
       }),
       `evidencia.${imageExtFor(opts.imageMime)}`,
     );
-    const resp = await fetch(`${PB_BASE}/api/purchases/${opts.reportId}/resolve`, {
+    const resp = await fetch(`${PB_BASE}/api/reports/${opts.reportId}/resolve`, {
       method: "POST",
       headers: { Cookie: `pb_session=${opts.cookie}` },
       body: form,

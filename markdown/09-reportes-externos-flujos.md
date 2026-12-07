@@ -54,7 +54,12 @@
       "Solicitud no encontrada."; SIN cookie → 200 con HTML de login (NO
       401) — report-resolve debe detectar HTML como "sesión expirada" y
       re-loguearse. Cookie de prueba (ofelio.sistemas, rol admin) válida;
-      GET /api/reports responde 200 JSON con ella.</decision>
+      GET /api/reports responde 200 JSON con ella. CORREGIDO (e2e
+      07-dic): la ruta real es POST /api/reports/&lt;id&gt;/resolve —
+      el sondeo apuntó a /api/purchases/&lt;id&gt;/resolve, que responde
+      404 "Solicitud no encontrada." para CUALQUIER reporte (no es
+      problema de rol); e2e real con tecnico.prueba → 200 con
+      {report:{…}} (816 B) y header X-Pb-User del usuario.</decision>
     <decision n="9.26">LA BANDEJA NO ES LA SECCIÓN /app/externos:
       "Reportes del App" es una vista APARTE en el grupo Operación
       (/app/reportes-app), porque es la bandeja de TRABAJO del técnico
@@ -565,7 +570,7 @@
           FALLIDO → FALLBACK a la cuenta del scraper
           (scraper_state.session_cookie / PB_REPORT_*) con
           resolved_via='scraper_fallback'.</step>
-        <step>4. POST /api/purchases/&lt;id&gt;/resolve multipart con
+        <step>4. POST /api/reports/&lt;id&gt;/resolve multipart con
           resolved=true, notes, image (cookie del paso 3). Éxito (200
           JSON) → push_status='ok'. Respuesta HTML (login) → re-login 1
           vez y reintenta (AF9.2). 404 → el reporte ya no existe en la
@@ -655,7 +660,7 @@
     </alt>
 
     <alt id="AF9.4" name="La web externa está caída (5xx / red)">
-      <detect>Fetch a /api/purchases/…/resolve lanza red error o
+      <detect>Fetch a /api/reports/…/resolve lanza red error o
         devuelve 5xx.</detect>
       <behavior>Mismo camino que AF9.3 (push_status='failed', resolución
         local completa).</behavior>
@@ -881,8 +886,13 @@
     <item>PASAR A COMPRA: endpoint de la web externa pendiente —
       ÚLTIMO paso de la iteración; el botón queda en la tarjeta sin
       acción (AF/decisión 9.22).</item>
-    <item>Validar el JSON de éxito (351 B) del POST /resolve en la
-      prueba e2e (el shape exacto no se conoce aún — 9.25).</item>
+    <item>RESUELTO (e2e 07-dic): el JSON de éxito del POST /resolve es
+      816 B con forma {report:{id, resolved, resolvedAt, resolvedBy,
+      resolutionImageUrl, resolutionNotes, attempts[]}} — el estimado
+      de351 B era bajo. Verificado además con header X-Pb-User del
+      usuario real. CORRECCIÓN de9.17: la ruta real verificada es
+      POST /api/reports/&lt;id&gt;/resolve (la de purchases devolvía
+      [404] Solicitud no encontrada. para cualquier reporte).</item>
     <item>Verificar rol admin de la cuenta PB_REPORT_* en la web para
       el fallback (ofelio.sistemas sí lo tiene).</item>
     <item>Alta de cuentas externas por admin antes del roll-out; si

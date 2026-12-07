@@ -24,8 +24,8 @@ CREATE INDEX idx_external_accounts_active ON external_accounts (user_id)
 
 ## Reglas y notas
 
-- **Alta/edición por Administrador** (S9.1 dentro de V9.6 → M9.7): al cambiar username/password se invalida la sesión cacheada (DELETE de external_sessions) para que el próximo resolve re-loguee con lo nuevo.
-- **Contraseña cifrada**: se cifra antes de insertar (secreto `PB_ENCRYPT_KEY` de Supabase) y solo la descifra la edge function `report-resolve`/`report-sync` server-side. El front jamás la recibe (ni en SELECT ni en errores).
+- **Alta/edición por Administrador** (S9.1 dentro de V9.6 → M9.7): el front llama a la Edge Function `report-accounts` (JWT admin) que cifra y escribe; al cambiar username/password se invalida la sesión cacheada (DELETE de external_sessions) para que el próximo resolve re-loguee con lo nuevo.
+- **Contraseña cifrada**: la cifra/descifra la Edge Function (`report-accounts`/`report-resolve`) con el secreto `PB_ENCRYPT_KEY` (AES-GCM) antes de insertar/leer. El front jamás la recibe (la tabla no tiene policy: solo service role; la lectura del tablero es la función `fn_v9_external_accounts()` que expone columnas seguras).
 - **Sin cuenta → fallback** (decisión 9.18): si el usuario no tiene fila, `is_active = false`, o el login falla, se usa la cuenta del scraper (`PB_REPORT_*`) y el resolve queda con `resolved_via='scraper_fallback'` — visible en S9.1 para que el admin corrija.
 - **Auditoría**: triggers fn_audit_row → audit_log (module `configuration`, entity_type `external_account`) en INSERT/UPDATE/DELETE.
 - **Baja lógica** (`is_active = false`) en vez de DELETE si el usuario puede volver; DELETE en cascada solo si el usuario del CMMS se elimina (histórico del CMMS nunca se borra — users es soft-delete, así que en la práctica es un UPDATE).
@@ -34,7 +34,7 @@ CREATE INDEX idx_external_accounts_active ON external_accounts (user_id)
 
 | Rol | Permiso |
 |---|---|
-| Administrador | SELECT / INSERT / UPDATE / DELETE (S9.1, M9.7) |
-| Service role (report-resolve) | Lectura completa + descifrado (único que ve la contraseña en claro) |
-| Mantenimiento / Técnico / Calidad | Sin acceso |
-| Front (cualquier rol) | Solo user_id, pb_username, is_active, fechas — la columna pb_password_enc no se selecciona |
+| Service role (report-accounts / report-resolve) | SELECT / INSERT / UPDATE / DELETE (único escritor — la tabla no tiene policies; cifra/descifra con PB_ENCRYPT_KEY) |
+| Administrador | Lectura vía `fn_v9_external_accounts()` (SECURITY DEFINER, solo columnas seguras + estado de sesión — jamás `pb_password_enc`) y CRUD vía `POST /functions/v1/report-accounts` (JWT admin) |
+| Mantenimiento / Técnico / Calidad | Sin acceso (la función lanza "Requiere rol Administrador") |
+| Front (cualquier rol) | Nunca toca la tabla directamente: SELECT = rpc `fn_v9_external_accounts`, escritura = edge function |

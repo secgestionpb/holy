@@ -821,10 +821,11 @@
         lee). ·
       report_settings: SELECT/UPDATE = administrador; la fila la siembra
       la migración (sin INSERT/DELETE para authenticated). ·
-      external_accounts: SELECT/INSERT/UPDATE/DELETE = solo
-        has_role('administrador') (S9.1/M9.7); el SELECT devuelve
-        SOLO user_id/pb_username/is_active/created_at — la contraseña
-        cifrada NUNCA viaja al front (columna oculta o vista). ·
+      external_accounts: SIN policies para authenticated → solo service
+        role escribe (CRUD vía Edge Function report-accounts con JWT
+        admin y cifrado PB_ENCRYPT_KEY — 9.18); lectura admin por la
+        función SECURITY DEFINER fn_v9_external_accounts() (columnas
+        seguras + estado de sesión, jamás pb_password_enc). ·
       external_sessions: RLS habilitado SIN policies → solo service
         role (mismo razonamiento que scraper_state: la cookie pb_session
         es secreta).
@@ -845,7 +846,11 @@
         valida rol admin|mantenimiento|tecnico (requireActor), recibe
         multipart (reportId, notes, image), sube la foto a
         ot_evidencias, hace el write-back a la web con las credenciales
-        del usuario (fallback scraper) y actualiza scraped_reports.
+        del usuario (fallback scraper) y actualiza scraped_reports. ·
+      report-accounts (REQUIERE JWT admin — invocada desde S9.1/M9.7):
+        CRUD de external_accounts con cifrado/descifrado AES-GCM
+        (PB_ENCRYPT_KEY) y validación de rol administrador
+        server-side.
     </edge_functions>
     <storage>Bucket EXISTENTE ot_evidencias para la evidencia de
       resolución (decisión 9.21): carpeta &lt;report_id&gt;/ — subida por

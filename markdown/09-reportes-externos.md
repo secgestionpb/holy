@@ -310,8 +310,8 @@
     <deploy>migración m9.2 (tablas external_accounts/external_sessions +
       columnas de resolución en scraped_reports + RLS + cron 60 s) ·
       supabase functions deploy report-sync report-export report-email
-      report-resolve · script de usuario sistema · build de apps/web
-      (sin proyecto Vercel propio).</deploy>
+      report-resolve report-accounts · script de usuario sistema · build
+      de apps/web (sin proyecto Vercel propio).</deploy>
   </config_and_scheduling>
 
   <acceptance>

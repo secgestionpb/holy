@@ -116,7 +116,8 @@ export default function ReportesDano() {
   const isMaintenance = roles.includes('mantenimiento')
   const isAdminUser = roles.includes('administrador')
   const restrictedView = !isMaintenance && !isAdminUser
-  const canCreate = !isAdminUser
+  const canCreate =
+    isMaintenance || isAdminUser || roles.includes('tecnico') || roles.includes('calidad')
   const canReview = isMaintenance
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()

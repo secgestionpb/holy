@@ -279,7 +279,7 @@
 
   <ui_changes>
     <change>Unificación (2026-12): el módulo vive en apps/web bajo
-      /app/externos/* — grupo "Reportes Externos" en el menú lateral
+      /app/externos/* — grupo "Reportes Externos" en el menú superior
       (rol Administrador ve las 6 vistas; mantenimiento solo "Reportes no
       resueltos"). El antiguo workspace apps/dashboard y su proyecto Vercel
       fueron eliminados.</change>

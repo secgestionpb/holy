@@ -78,6 +78,27 @@ function DropdownMenuSeparator({
   )
 }
 
+function DropdownMenuLabel({
+  className,
+  inset,
+  ...props
+}: React.ComponentProps<typeof DropdownMenuPrimitive.Label> & {
+  inset?: boolean
+}) {
+  return (
+    <DropdownMenuPrimitive.Label
+      data-slot="dropdown-menu-label"
+      data-inset={inset}
+      className={cn(
+        "flex cursor-default items-center gap-2 px-2 py-1.5 text-xs font-medium text-muted-foreground outline-hidden",
+        inset && "pl-8",
+        className
+      )}
+      {...props}
+    />
+  )
+}
+
 function DropdownMenuShortcut({
   className,
   ...props
@@ -103,6 +124,7 @@ export {
   DropdownMenuTrigger,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuShortcut,
   DropdownMenuChevron,

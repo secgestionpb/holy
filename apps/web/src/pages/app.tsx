@@ -11,6 +11,7 @@ import {
   Inbox,
   LayoutDashboard,
   LogOut,
+  Menu,
   ScrollText,
   Settings,
   ShieldCheck,
@@ -29,6 +30,8 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { fetchActiveCount } from '@/lib/admin-users'
@@ -109,6 +112,84 @@ function NavGroupMenu({
                 {item.badge}
               </NavLink>
             </DropdownMenuItem>
+          )
+        })}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
+/**
+ * Nav para vistas md o inferiores (768px): un único dropdown "Menú" con
+ * Panel + las mismas categorías del nav desktop en secciones aplanadas
+ * (encabezado por categoría + sus items), conservando filtros por rol,
+ * badges y estado activo.
+ */
+function MobileNavMenu({
+  groups,
+  pathname,
+}: {
+  groups: NavGroupDef[]
+  pathname: string
+}) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button
+          type="button"
+          aria-label="Menú de navegación"
+          className={`${navLinkClass(false)} md:hidden data-[state=open]:bg-muted`}
+        >
+          <Menu className="size-4" />
+          <span className="hidden sm:inline">Menú</span>
+          <ChevronDown className="size-3.5 opacity-60" />
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent
+        align="start"
+        className="max-h-[80vh] w-72 overflow-y-auto"
+      >
+        <DropdownMenuItem asChild>
+          <NavLink
+            to="/app"
+            end
+            className={({ isActive }) =>
+              `flex w-full items-center gap-2 ${isActive ? 'bg-muted text-foreground' : ''}`
+            }
+          >
+            <LayoutDashboard className="size-4" />
+            Panel
+          </NavLink>
+        </DropdownMenuItem>
+        {groups.map((group) => {
+          const GroupIcon = group.icon
+          const active = isGroupActive(pathname, group.items)
+          return (
+            <div key={group.id}>
+              <DropdownMenuSeparator />
+              <DropdownMenuLabel className={active ? 'text-primary' : undefined}>
+                <GroupIcon className="size-4" />
+                {group.label}
+              </DropdownMenuLabel>
+              {group.items.map((item) => {
+                const ItemIcon = item.icon
+                return (
+                  <DropdownMenuItem key={item.to} asChild>
+                    <NavLink
+                      to={item.to}
+                      end={item.end}
+                      className={({ isActive }) =>
+                        `flex w-full items-center gap-2 ${isActive ? 'bg-muted text-foreground' : ''}`
+                      }
+                    >
+                      <ItemIcon className="size-4" />
+                      <span className="truncate">{item.label}</span>
+                      {item.badge}
+                    </NavLink>
+                  </DropdownMenuItem>
+                )
+              })}
+            </div>
           )
         })}
       </DropdownMenuContent>
@@ -253,7 +334,8 @@ export default function AppLayout() {
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-6 py-4 sm:px-10">
           <div className="flex items-center gap-6">
             <Wordmark compact className="text-foreground" />
-            <nav className="hidden items-center gap-1 sm:flex">
+            <MobileNavMenu groups={visibleGroups} pathname={location.pathname} />
+            <nav className="hidden items-center gap-1 md:flex">
               <NavLink to="/app" end className={({ isActive }) => navLinkClass(isActive)}>
                 <LayoutDashboard className="size-4" />
                 Panel
@@ -274,15 +356,6 @@ export default function AppLayout() {
             </Button>
           </div>
         </div>
-        <nav className="flex items-center gap-1 overflow-x-auto border-t border-border px-4 py-2 sm:hidden">
-          <NavLink to="/app" end className={({ isActive }) => navLinkClass(isActive)}>
-            <LayoutDashboard className="size-4" />
-            Panel
-          </NavLink>
-          {visibleGroups.map((group) => (
-            <NavGroupMenu key={group.id} group={group} pathname={location.pathname} />
-          ))}
-        </nav>
       </header>
 
       <Outlet

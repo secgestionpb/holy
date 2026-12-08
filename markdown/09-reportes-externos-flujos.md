@@ -43,7 +43,7 @@
       urgente).</decision>
     <decision n="9.16">UNIFICACIÓN CON EL CMMS: el tablero pasa a ser la
       sección /app/externos de apps/web (grupo "Reportes Externos" en el
-      menú lateral) y apps/dashboard + su proyecto Vercel se eliminan —
+      menú superior) y apps/dashboard + su proyecto Vercel se eliminan —
       una sola app, un solo servidor de dev. Landing de la sección =
       V9.2 no-resueltos (index), accesible para administrador y
       mantenimiento; el resto de vistas pide administrador (9.14 queda
@@ -83,8 +83,10 @@
 
   <navigation>
     <app>apps/web → /app/externos/* — grupo "Reportes Externos" en el
-      menú lateral del CMMS (unificación con el antiguo apps/dashboard;
-      sin proyecto Vercel propio).</app>
+      menú superior del CMMS (unificación con el antiguo apps/dashboard;
+      sin proyecto Vercel propio). El nav es responsive: ≥768px dropdown
+      por categoría en el header; &lt;768px un único dropdown "Menú" con
+      Panel + las5 categorías (ver stack-tecnologico).</app>
     <entry_point>Entrar al CMMS (/app) → grupo Reportes Externos → la
       landing por defecto es V9.2 no-resueltos; el resto de vistas pide
       rol administrador.</entry_point>

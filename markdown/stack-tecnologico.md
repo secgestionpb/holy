@@ -157,6 +157,17 @@ Decisión acordada: **Supabase Free por el momento** (costo $0 durante desarroll
       <state>TanStack Query (datos) + Zustand (sesión: access token en
         memoria)</state>
       <routing>React Router</routing>
+      <navigation>Nav superior sticky (header) con dropdowns por categoría
+        — Operación, Recursos, Gestión, Reportes Externos y Administración
+        (visibles según rol, con badges de conteo). Responsive, punto de
+        corte md (768px): ≥768px nav inline en el header (Panel + un
+        dropdown por categoría); &lt;768px un único dropdown "Menú"
+        (icono hamburguesa; el texto se oculta por debajo de sm para
+        caber) con Panel + las mismas categorías en secciones aplanadas
+        (DropdownMenuLabel por categoría + sus items), conservando
+        filtros por rol, badges y estado activo. Implementación:
+        apps/web/src/pages/app.tsx (AppLayout / NavGroupMenu /
+        MobileNavMenu).</navigation>
       <forms>react-hook-form + zod (validación alineada a reglas de la
         spec)</forms>
       <calendar>FullCalendar — mes/semana/día, eventos clicables, drag &amp; drop

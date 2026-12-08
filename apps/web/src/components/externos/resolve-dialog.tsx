@@ -32,19 +32,6 @@ function Field({ label, value }: { label: string; value: React.ReactNode }) {
   )
 }
 
-/** Mejor esfuerzo: intentos[] del payload crudo (attempts de la web). */
-function attemptLabel(attempt: unknown): string {
-  if (attempt && typeof attempt === 'object') {
-    const o = attempt as Record<string, unknown>
-    const who = String(o.assignedTo ?? o.username ?? o.user ?? o.name ?? '').trim()
-    const when = o.at ?? o.createdAt ?? o.date
-    const parts = [who, when ? fmtDateTime(String(when)) : ''].filter(Boolean)
-    if (parts.length > 0) return parts.join(' · ')
-    return JSON.stringify(o).slice(0, 60)
-  }
-  return String(attempt)
-}
-
 function reportTitle(description: string): string {
   const clean = (description ?? '').trim().replace(/\s+/g, ' ')
   if (!clean) return 'Reporte sin descripción'
@@ -154,8 +141,6 @@ export default function ResolveDialog({ report, open, onOpenChange, onResolved }
 
   if (!report) return null
 
-  const raw = report.raw ?? {}
-  const attempts = Array.isArray(raw.attempts) ? (raw.attempts as unknown[]) : []
   const links = report.scraped_report_labels ?? []
 
   return (
@@ -200,10 +185,7 @@ export default function ResolveDialog({ report, open, onOpenChange, onResolved }
               <Field label="Reportado el" value={fmtDateTime(report.source_created_at)} />
               <Field label="Habitación" value={report.room_number ?? '—'} />
               <Field label="Urgente" value={report.urgent ? 'Sí' : 'No'} />
-              <Field
-                label="Intentos"
-                value={attempts.length > 0 ? attempts.map(attemptLabel).join(' · ') : '—'}
-              />
+              
               {report.resolution_notes && (
                 <Field
                   label="Resolución previa (web)"

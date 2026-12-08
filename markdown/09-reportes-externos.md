@@ -405,12 +405,17 @@
       iteración (user: "el endpoint de pasar a compra sera lo ultimo que
       haremos"); hasta entonces el botón queda en la tarjeta sin
       acción.</item>
-    <item>JSON de éxito del POST /resolve (351 B) sin capturar en la
-      sondeo — validar el shape exacto en la prueba e2e (no bloquea:
-      solo lectura de la respuesta).</item>
-    <item>Verificar que la cuenta PB_REPORT_* (scraper) tenga rol admin
-      en la web para el fallback de resolución (la cuenta ofelio.sistemas
-      sí — verificado).</item>
+    <item>RESUELTO (e2e 07-dic): el JSON de éxito del POST /resolve es
+      816 B con forma {report:{id, resolved, resolvedAt, resolvedBy,
+      resolutionImageUrl, resolutionNotes, attempts[]}} — el estimado
+      de 351 B era bajo; la ruta real es POST /api/reports/&lt;id&gt;/resolve
+      (ver 9.25).</item>
+    <item>RESUELTO (e2e 08-dic): la cuenta PB_REPORT_* sí puede resolver
+      en la web — fallback probado de extremo a extremo con el usuario
+      cmms.pb (secrets PB_REPORT_* = SCRAPPER_USER/SCRAPPER_PASSWORD de
+      .env.local): resolve 200, X-Pb-User=cmms.pb, resolved_via=
+      'scraper_fallback', push_status='ok'. OJO: PB_REPORT_* es también
+      la identidad del scraper de lectura (cada 60 s).</item>
     <item>Dar de alta las cuentas externas de cada usuario en V9.6 antes
       del roll-out (sin cuenta → fallback al scraper).</item>
   </open_pending_items>

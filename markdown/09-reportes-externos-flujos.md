@@ -893,8 +893,15 @@
       usuario real. CORRECCIÓN de9.17: la ruta real verificada es
       POST /api/reports/&lt;id&gt;/resolve (la de purchases devolvía
       [404] Solicitud no encontrada. para cualquier reporte).</item>
-    <item>Verificar rol admin de la cuenta PB_REPORT_* en la web para
-      el fallback (ofelio.sistemas sí lo tiene).</item>
+    <item>RESUELTO (e2e 08-dic): la cuenta PB_REPORT_* (hoy cmms.pb —
+      secrets PB_REPORT_* = SCRAPPER_USER/SCRAPPER_PASSWORD de .env.local)
+      sí tiene permiso de resolve en la web — fallback probado de
+      extremo a extremo cerrando un reporte sin cuenta vinculada
+      (supervisor@mail.com): resolved_via='scraper_fallback',
+      push_status='ok', X-Pb-User=cmms.pb en la web. Nota: PB_REPORT_*
+      es también la identidad del scraper de lectura cada 60 s; si se
+      cambia, invalidar scraper_state.session_cookie para forzar
+      re-login.</item>
     <item>Alta de cuentas externas por admin antes del roll-out; si
       crece el uso del fallback, evaluar aviso por email (Brevo) en vez
       de solo el resaltado en S9.1.</item>

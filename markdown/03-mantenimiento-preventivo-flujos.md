@@ -239,6 +239,9 @@ Decisiones de rol y UI resueltas en esta sesión: **Calidad ve el calendario en 
             checklist</action>
           <action roles="mantenimiento" to="M3.2">Reprogramar plan
             completo</action>
+          <action to="M3.4">Inspeccionar (todos los roles — es lectura) →
+            lista de las OTs pendientes de ese plan, de la más antigua a la
+            más reciente por fecha de creación.</action>
         </actions>
         <empty_state>"Sin planes de mantenimiento" + botón "Nuevo plan"
           (Mantenimiento).</empty_state>
@@ -297,7 +300,7 @@ Decisiones de rol y UI resueltas en esta sesión: **Calidad ve el calendario en 
           <field>margen de gracia en días — OBLIGATORIO, individual por
             plan (NO existe valor global; default vacío, el form no deja
             guardar sin él)</field>
-          <field>checklist: dropdown de plantillas activas (M3.4) +
+          <field>checklist: dropdown de plantillas activas (V3.4) +
             opción "Crear nueva plantilla…" (abre M3.3 sin salir) +
             opción "Sin checklist"</field>
         </section>
@@ -368,6 +371,21 @@ Decisiones de rol y UI resueltas en esta sesión: **Calidad ve el calendario en 
         el dropdown del plan en curso.</save_actions>
       <snapshot_rule>Editos posteriores NO cambian wo_checklist_entries de
         OTs ya generadas (decisión de sesión).</snapshot_rule>
+    </modal>
+
+    <modal id="M3.4" name="OTs pendientes del plan">
+      <entry_point>V3.2 → botón "Inspeccionar" de la fila del plan (todos
+        los roles — es una vista de lectura).</entry_point>
+      <content>Tabla OT | activo | estado | prioridad | técnico | fecha de
+        creación. Filtra work_orders por plan_id y por los MISMOS estados de
+        la pestaña "Pendientes" de V2.1 (Abierta, Asignada, En proceso,
+        Pendiente de repuesto/aprobación) — sin Completadas, Cerradas ni
+        Canceladas. Orden FIJO por fecha de creación ASCENDENTE (la más
+        antigua primero).</content>
+      <row_click>Click en la fila → V2.3 (detalle de la OT).</row_click>
+      <empty_state>"Este plan no tiene OTs pendientes."</empty_state>
+      <note>Solo lectura: no se cambian estados ni se asigna desde este
+        modal; para trabajar la OT se abre su detalle.</note>
     </modal>
 
   </views>

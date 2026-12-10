@@ -1,5 +1,6 @@
 import { apiFetch } from '@/lib/auth'
 import { useAuth } from '@/lib/auth-store'
+import { TAB_STATUS, type WoRow } from '@/lib/m2'
 
 function currentUserId(): string | null {
   return useAuth.getState().user?.id ?? null
@@ -139,6 +140,17 @@ export function createPlan(data: Partial<MaintenancePlan>): Promise<MaintenanceP
 
 export function updatePlan(id: string, patch: Partial<MaintenancePlan>): Promise<void> {
   return patchRows(`/rest/v1/maintenance_plans?id=eq.${id}`, patch, 'No se pudo guardar el plan.')
+}
+
+// OTs pendientes de un plan — botón "Inspeccionar" de V3.2. Usa los MISMOS
+// estados que la pestaña "Pendientes" de V2.1 (TAB_STATUS.pendientes) y ordena
+// por fecha de CREACIÓN ascendente: la más antigua primero.
+export function getPlanPendingWorkOrders(planId: string): Promise<WoRow[]> {
+  const statuses = (TAB_STATUS.pendientes ?? []).join(',')
+  return getJson<WoRow[]>(
+    `/rest/v1/v2_work_orders?select=*&plan_id=eq.${planId}&status=in.(${statuses})&order=created_at.asc`,
+    'No se pudieron cargar las OTs del plan.',
+  )
 }
 
 // Sincroniza los vínculos N:N de alcance del plan (activos y categorías).

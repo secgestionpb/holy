@@ -1,11 +1,19 @@
 import { useState, useEffect } from 'react'
-import { getPlans, type MaintenancePlan } from '@/lib/m3'
+import { Link, useNavigate } from 'react-router-dom'
+import { getPlans, getPlanPendingWorkOrders, type MaintenancePlan } from '@/lib/m3'
+import { PRIORITY_LABELS, STATUS_BADGE_CLASS, STATUS_LABELS, type WoRow } from '@/lib/m2'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { toast } from 'sonner'
-import { Link } from 'react-router-dom'
-import { Loader2 } from 'lucide-react'
+import { ClipboardList, Loader2 } from 'lucide-react'
 import { useAuth } from '@/lib/auth-store'
 
 const FREQUENCY_LABELS: Record<MaintenancePlan['frequency_type'], string> = {
@@ -15,8 +23,14 @@ const FREQUENCY_LABELS: Record<MaintenancePlan['frequency_type'], string> = {
 
 export default function Planes() {
   const canEdit = useAuth((s) => s.roles).includes('mantenimiento')
+  const navigate = useNavigate()
   const [plans, setPlans] = useState<MaintenancePlan[]>([])
   const [loading, setLoading] = useState(true)
+
+  // V3.2 → "Inspeccionar": OTs pendientes del plan elegido (M3.4)
+  const [inspectPlan, setInspectPlan] = useState<MaintenancePlan | null>(null)
+  const [inspectRows, setInspectRows] = useState<WoRow[]>([])
+  const [inspectLoading, setInspectLoading] = useState(false)
 
   useEffect(() => {
     getPlans()
@@ -24,6 +38,25 @@ export default function Planes() {
       .catch((err: unknown) => toast.error(err instanceof Error ? err.message : 'No se pudieron cargar los planes.'))
       .finally(() => setLoading(false))
   }, [])
+
+  async function inspect(plan: MaintenancePlan) {
+    setInspectPlan(plan)
+    setInspectRows([])
+    setInspectLoading(true)
+    try {
+      setInspectRows(await getPlanPendingWorkOrders(plan.id))
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : 'No se pudieron cargar las OTs del plan.')
+      setInspectPlan(null)
+    } finally {
+      setInspectLoading(false)
+    }
+  }
+
+  function openWo(woId: string) {
+    setInspectPlan(null)
+    navigate(`/app/ordenes/${woId}`)
+  }
 
   return (
     <div className='p-6 space-y-6'>
@@ -77,19 +110,86 @@ export default function Planes() {
                   </Badge>
                 </TableCell>
                 <TableCell>
-                  {canEdit ? (
-                    <Button variant='outline' size='sm' asChild>
-                      <Link to={`/app/preventivo/planes/${plan.id}`}>Editar</Link>
+                  <div className='flex flex-wrap gap-2'>
+                    <Button variant='outline' size='sm' onClick={() => void inspect(plan)}>
+                      <ClipboardList className='h-4 w-4' aria-hidden />
+                      Inspeccionar
                     </Button>
-                  ) : (
-                    <span className='text-sm text-muted-foreground'>—</span>
-                  )}
+                    {canEdit && (
+                      <Button variant='outline' size='sm' asChild>
+                        <Link to={`/app/preventivo/planes/${plan.id}`}>Editar</Link>
+                      </Button>
+                    )}
+                  </div>
                 </TableCell>
               </TableRow>
             ))}
           </TableBody>
         </Table>
       )}
+
+      <Dialog open={inspectPlan !== null} onOpenChange={(open) => { if (!open) setInspectPlan(null) }}>
+        <DialogContent className='max-w-4xl'>
+          <DialogHeader>
+            <DialogTitle>OTs pendientes — {inspectPlan?.name}</DialogTitle>
+            <DialogDescription>
+              Órdenes de este plan que aún no se cierran ni se cancelan, de la más antigua a la más
+              reciente por fecha de creación.
+            </DialogDescription>
+          </DialogHeader>
+
+          {inspectLoading ? (
+            <div className='flex items-center gap-2 py-8 text-muted-foreground'>
+              <Loader2 className='h-4 w-4 animate-spin' /> Cargando OTs…
+            </div>
+          ) : inspectRows.length === 0 ? (
+            <div className='p-8 text-center text-muted-foreground border rounded-lg'>
+              Este plan no tiene OTs pendientes.
+            </div>
+          ) : (
+            <div className='max-h-[60vh] overflow-y-auto'>
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>OT</TableHead>
+                    <TableHead>Activo</TableHead>
+                    <TableHead>Estado</TableHead>
+                    <TableHead>Prioridad</TableHead>
+                    <TableHead>Técnico</TableHead>
+                    <TableHead className='text-right'>Creada</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {inspectRows.map((row) => (
+                    <TableRow
+                      key={row.id}
+                      className='cursor-pointer'
+                      onClick={() => openWo(row.id)}
+                      title={`Abrir ${row.wo_number}`}
+                    >
+                      <TableCell className='font-medium'>{row.wo_number}</TableCell>
+                      <TableCell>
+                        {row.asset_code ? `${row.asset_code} — ` : ''}
+                        {row.asset_name ?? '—'}
+                      </TableCell>
+                      <TableCell>
+                        <Badge variant='secondary' className={STATUS_BADGE_CLASS[row.status]}>
+                          {STATUS_LABELS[row.status]}
+                        </Badge>
+                      </TableCell>
+                      <TableCell>{PRIORITY_LABELS[row.priority]}</TableCell>
+                      <TableCell>{row.tech_names ?? '—'}</TableCell>
+                      <TableCell className='text-right'>
+                        {new Date(row.created_at).toLocaleDateString('es-ES')}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

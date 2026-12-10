@@ -17,7 +17,7 @@ CREATE TABLE damage_reports (
                     -- (obligatoria cuando asset_id es NULL → CHECK
                     -- dr_asset_or_location). Ej.: "Piso 3, habitación 312 — A/C".
     reported_by     UUID NOT NULL REFERENCES users(id),
-                    -- Técnico | Mantenimiento | Calidad (NO Administrador)
+                    -- Técnico | Mantenimiento | Calidad | Administrador
     reported_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
     status          TEXT NOT NULL DEFAULT 'pending_review' CHECK (status IN
                       ('pending_review','converted','discarded')),
@@ -59,7 +59,7 @@ ALTER TABLE damage_reports ADD CONSTRAINT dr_asset_or_location
 - **Formulario (F2.1)**: pide Descripción + Localización (texto libre, obligatoria) + evidencia opcional. **NO pide activo** (`asset_id` es NULL en el alta interna).
 - **Conversión a OT (F2.2)**: si el reporte trajo activo, se hereda (solo lectura). Si no, el técnico elige el activo en V2.2 (el RPC `m2_create_wo` solo exige coincidencia cuando el reporte tiene activo).
 - **Auditoría/notificación**: registran `location` además de `asset_id`.
-- **Permisos**: INSERT = Técnico/Mantenimiento/Calidad (Admin NO — matriz T1); revisión (UPDATE de estado) = solo Mantenimiento; SELECT: los 4 roles (Técnico/Calidad ven solo los suyos por UI; Admin solo lectura — decisión de sesión).
+- **Permisos**: INSERT = Técnico/Mantenimiento/Calidad/Administrador (decisión de sesión 2026-12-10 — posesión de rol permitido); revisión (UPDATE de estado) = solo Mantenimiento; SELECT: los 4 roles (Técnico/Calidad ven solo los suyos por UI; Admin ve todos).
 - **Evidencia fotográfica**: tabla única `wo_evidence` con `damage_report_id` (FKs mutuamente excluyentes).
 - **Borrado físico prohibido** — los descartados conservan fecha, motivo y quién.
 - **Auditoría**: Crear (alta), Modificar (Pendiente → Convertido/Descartado con motivo) — entidad "Reporte de daño #N" (T3).

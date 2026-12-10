@@ -36,8 +36,9 @@
         proveedores, PM, cumplimiento, mediciones), dashboard completo
         consolidado de todos los KPIs, CRUD completo de Usuarios y Roles, CRUD
         completo de Configuración/Opciones, acceso exclusivo al Log de
-        Auditoría. Sin capacidad de crear/modificar OTs, sin devoluciones, sin
-        reportar daños.
+        Auditoría. Sin capacidad de crear/modificar OTs, sin devoluciones; sí
+        puede crear reportes de daño (alta en la bandeja; convertir o
+        descartar sigue siendo exclusivo de Mantenimiento).
       </permissions>
     </role>
     <role name="Calidad">

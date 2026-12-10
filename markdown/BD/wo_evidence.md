@@ -28,8 +28,8 @@ CREATE INDEX idx_woe_report ON wo_evidence(damage_report_id, uploaded_at);
 
 ## Reglas y notas
 
-- **Bucket**: `ot_evidencias` (privado). Lectura: los 4 roles. Escritura: técnicos asignados + Mantenimiento. Borrado: quien subió o Mantenimiento; **bloqueado cuando la OT está `closed`** (la evidencia del cierre se congela). Descarga lectura de los 4 roles.
+- **Bucket**: `ot_evidencias` (privado). Lectura: los 4 roles. Escritura: técnicos asignados + Mantenimiento (OT); Técnico, Calidad o Administrador (reporte de daño). Borrado: quien subió o Mantenimiento; **bloqueado cuando la OT está `closed`** (la evidencia del cierre se congela). Descarga lectura de los 4 roles.
 - **Offline (PWA)**: miniaturas cacheadas por service worker para consulta en campo sin señal (igual que la documentación de activos en M1).
-- **Permisos a nivel tabla**: INSERT = técnicos asignados/Mantenimiento; DELETE = uploader o Mantenimiento (solo si OT no cerrada); **sin UPDATE** (un archivo no se modifica — se borra y sube de nuevo, patrón de `asset_files`).
+- **Permisos a nivel tabla**: INSERT = técnicos asignados/Mantenimiento (OT) o Técnico/Calidad/Administrador (reporte); DELETE = uploader o Mantenimiento (solo si OT no cerrada); **sin UPDATE** (un archivo no se modifica — se borra y sube de nuevo, patrón de `asset_files`).
 - **Auditoría**: Crear/eliminar con referencia a la OT o al reporte (entidad "Evidencia de OT #N" / "Evidencia de reporte #N").
 - El Módulo 1 usa su propia tabla `asset_files` (documentación del activo: manuales, facturas) — esta tabla es solo de ejecución/reportes del Módulo 2.

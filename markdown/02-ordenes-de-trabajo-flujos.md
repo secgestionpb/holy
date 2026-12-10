@@ -15,8 +15,9 @@ Decisiones de rol y UI resueltas en esta sesión: **cancelación solo Mantenimie
     <decision>Reporte de Daño vive en un MENÚ PROPIO del grupo lateral
       Mantenimiento ("Reportes de Daño"), con bandeja de revisión para
       Mantenimiento (convertir/descartar) y filtro "mis reportes" para los
-      roles que reportan (Técnico, Calidad, Mantenimiento). NO es una pestaña
-      del listado de OTs.</decision>
+      roles que reportan sin ver la bandeja completa (Técnico, Calidad);
+      Administrador también crea reportes pero ve la lista completa. NO es
+      una pestaña del listado de OTs.</decision>
     <decision>"Nueva OT" (V2.1) abre V2.2 a PANTALLA COMPLETA (consistente con
       V1.2 de Activos; el formulario tiene secciones condicionales de
       contratista y asignación multi-técnico). "Cancelar" retorna a V2.1
@@ -49,9 +50,12 @@ Decisiones de rol y UI resueltas en esta sesión: **cancelación solo Mantenimie
     <decision>Checklist dentro de la OT preventiva: se declara aquí como
       pestaña cross-referenced; la definición de plantillas e ítems vive en
       el Módulo 3 (03-mantenimiento-preventivo.md). Corresponde a V2.3.</decision>
-    <decision>Administrador tiene SOLO LECTURA en la bandeja de Reportes de
-      Daño (matriz T1: "no reportar daños" pero sí consulta general de
-      módulos operativos).</decision>
+    <decision>Administrador CREA reportes de daño en la bandeja como
+      cualquier rol (alta con V2.5 y evidencia fotográfica); la revisión
+      (convertir/descartar) sigue siendo exclusiva de Mantenimiento.
+      Decisión de sesión 2026-12-10: las restricciones validan la POSESIÓN
+      de un rol permitido, no la ausencia de otro — la matriz T1 ya no
+      excluye al Administrador de "reportar daños".</decision>
     <decision>Enlace inverso reporte → OT: vive en
       work_orders.damage_report_id (evita FK circular); la bandeja resuelve
       "Ver OT" por índice sobre esa columna.</decision>
@@ -77,7 +81,7 @@ Decisiones de rol y UI resueltas en esta sesión: **cancelación solo Mantenimie
       motivo), reapertura y cancelación con motivo, pestaña OTs de la ficha
       del activo, badge open_wo_count en el explorador y gating por rol
       (Administrador sin acciones de estado; Técnico sin "Nueva OT"/export;
-      sin "Nuevo reporte" para Administrador).</status>
+      "Nuevo reporte" disponible también para Administrador).</status>
     <note key="alta_y_conversion">Alta/conversión vía RPC m2_create_wo (no
       INSERT directo): valida rol, origen y técnicos, genera el número
       consecutivo (work_orders_number_seq) y, cuando origin=damage_report,
@@ -162,7 +166,8 @@ Decisiones de rol y UI resueltas en esta sesión: **cancelación solo Mantenimie
       <item view="V2.1" label="Órdenes de Trabajo">Módulo 2 — listado de OTs.</item>
       <item view="V2.4" label="Reportes de Daño">Módulo 2 — bandeja; badge
         "N pendientes" visible SOLO para Mantenimiento. Para Técnico/Calidad
-        el ítem abre su lista filtrada a sus propios reportes.</item>
+        el ítem abre su lista filtrada a sus propios reportes; para
+        Administrador abre la lista completa.</item>
       <item module="3" label="Preventivo">Módulo 3 —
         [03-flujos](03-mantenimiento-preventivo-flujos.md).</item>
       <item module="4" label="Inventario">Módulo 4 —
@@ -459,8 +464,8 @@ Decisiones de rol y UI resueltas en esta sesión: **cancelación solo Mantenimie
         <row_click>Abre ficha del reporte en modal (lectura completa +
           acciones para Mantenimiento).</row_click>
         <actions>
-          <action roles="mantenimiento|tecnico|calidad">Nuevo reporte de daño
-            → V2.5 (modal).</action>
+          <action roles="mantenimiento|tecnico|calidad|administrador">Nuevo
+            reporte de daño → V2.5 (modal).</action>
           <action roles="mantenimiento" only_if="estado = Pendiente">
             Convertir a OT → V2.2 prefilled (hereda activo/componente,
             descripción, reportado por; campos del reporte en solo lectura
@@ -469,8 +474,8 @@ Decisiones de rol y UI resueltas en esta sesión: **cancelación solo Mantenimie
         </actions>
         <mine_filter>Para Técnico y Calidad el listado viene filtrado a
           "mis reportes" (reported_by = usuario), no desmontable; solo ven
-          sus reportes en lectura. Mantenimiento ve todos; Administrador
-          todos en solo lectura (decisión tomada).</mine_filter>
+          sus reportes en lectura. Mantenimiento ve todos; Administrador ve
+          todos y crea los suyos (sin acciones de revisión).</mine_filter>
         <empty_state>"Sin reportes pendientes de revisión" (Mantenimiento)
           / "No has reportado daños" (otros roles) + botón "Nuevo
           reporte".</empty_state>
@@ -480,13 +485,14 @@ Decisiones de rol y UI resueltas en esta sesión: **cancelación solo Mantenimie
           pendientes en el menú.</mantenimiento>
         <tecnico_y_calidad>Ver/crear solo los suyos, sin acciones de
           revisión.</tecnico_y_calidad>
-        <administrador>Solo lectura.</administrador>
+        <administrador>Ver todos + crear reportes; sin Convertir/Descartar
+          (revisión = Mantenimiento).</administrador>
       </roles>
     </view>
 
     <view id="V2.5" name="Formulario Reporte de Daño" type="modal">
       <entry_point>V2.4 → "Nuevo reporte de daño" (roles: Técnico,
-        Mantenimiento, Calidad — NO Administrador, NO otros).</entry_point>
+        Mantenimiento, Calidad, Administrador — NO otros).</entry_point>
       <fields>
         <field>descripción del daño (obligatoria, texto libre)</field>
         <field>localización (obligatoria, texto libre — p. ej. "Piso 3,
@@ -587,8 +593,8 @@ Decisiones de rol y UI resueltas en esta sesión: **cancelación solo Mantenimie
   <flows>
 
     <flow id="F2.1" name="Crear Reporte de Daño">
-      <trigger>Técnico/Calidad/Mantenimiento → V2.4 → "Nuevo reporte de
-        daño" (V2.5).</trigger>
+      <trigger>Técnico/Calidad/Mantenimiento/Administrador → V2.4 → "Nuevo
+        reporte de daño" (V2.5).</trigger>
       <steps>
         <step>1. Selección de activo o componente (catálogo filtrado) y
           descripción; fotos opcionales.</step>
@@ -893,9 +899,9 @@ Decisiones de rol y UI resueltas en esta sesión: **cancelación solo Mantenimie
       reabrir, asignar, consumir/devolver en cualquier OT. Técnico: solo
       sus OTs asignadas (ejecutar, horas propias, checklist, consumos,
       devoluciones, marcar Completada, reasignar=reemplazar con obs). Admin:
-      solo lectura (incluye Costos; sin transiciones, sin devoluciones, sin
-      reportar daños). Calidad: lectura (sin Costos) + puede reportar
-      daños, NO crear OTs.
+      solo lectura (incluye Costos; sin transiciones, sin devoluciones) +
+      puede crear reportes de daño (sin revisarlos). Calidad: lectura (sin
+      Costos) + puede reportar daños, NO crear OTs.
     </flow>
 
   </cross_module_flows>
@@ -992,9 +998,10 @@ Decisiones de rol y UI resueltas en esta sesión: **cancelación solo Mantenimie
     <pg_cron>Diario: detectar preventivas fuera de margen → Evento 6;
       resumen de Evento 2; limpieza de tokens FCM inválidos.</pg_cron>
     <storage_buckets>ot_evidencias (privado: fotos antes/después y de
-      reportes de daño; lectura 4 roles, escritura técnicos asignados +
-      Mantenimiento; misma política de cache offline PWA que activos —
-      no permitido en estado Cerrada para nuevas cargas).</storage_buckets>
+      reportes de daño; lectura 4 roles, escritura: técnico asignado o
+      Mantenimiento en la OT, Técnico/Calidad/Administrador en su reporte;
+      misma política de cache offline PWA que activos — no permitido en
+      estado Cerrada para nuevas cargas).</storage_buckets>
     <sequences>work_orders_number_seq → "OT-" || lpad(nextval, 4, '0')
       (número consecutivo de OT).</sequences>
     <push>FCM vía Edge Function; suscripciones en push_subscriptions —

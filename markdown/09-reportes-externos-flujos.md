@@ -79,6 +79,14 @@
       reintento en cada corrida de report-sync (ahora cada 60 s) y
       fallback de credenciales (9.18). El usuario nunca ve el detalle del
       push: solo ok (toast) o un error reintentable.</decision>
+    <decision n="9.29">ETIQUETAS VISIBLES PARA QUIEN VE LOS REPORTES: las
+      tablas de etiquetas (report_labels y scraped_report_labels) estaban
+      en SELECT solo-admin mientras scraped_reports ya admitía
+      administrador/mantenimiento/técnico — el embed devolvía vacío y la
+      tarjeta de V9.2 pintaba "Sin etiquetas" para Mantenimiento (reporte
+      del supervisor). SELECT ampliado a esos mismos 3 roles; la ESCRITURA
+      del picker manual (F9.6) sigue siendo de Administrador y el modal
+      abre en solo lectura para el resto.</decision>
   </decisions_taken>
 
   <navigation>
@@ -156,8 +164,9 @@
         "sin etiqueta") · checkbox de selección.</card>
       <actions>Selección múltiple → botón "Registrar N como reporte de
         daño" → M9.2 (confirmación) → F9.3. · Click en chips → M9.1
-        (picker de etiquetas). · Click en la tarjeta → M9.4 (detalle:
-        foto completa, quién reportó, intentos, resolución).</actions>
+        (picker de etiquetas — solo lectura para Mantenimiento, decisión
+        9.29). · Click en la tarjeta → M9.4 (detalle: foto completa, quién
+        reportó, intentos, resolución).</actions>
       <empty>Estado vacío: "Sin reportes no resueltos con más de 5
         horas" (o la edad mínima configurada).</empty>
       <post_export>Al exportar, las tarjetas desaparecen de esta sección
@@ -239,9 +248,11 @@
       <fields>Checklist de etiquetas ACTIVAS con su descripción ·
         búsqueda rápida · estado actual marcado.</fields>
       <save>INSERT/DELETE en scraped_report_labels (source='manual') vía
-        PostgREST — RLS administrador. Quitar la última etiqueta →
-        UPDATE scraped_reports SET llm_classified_at = NULL (recuela —
-        decisión 9.13) con aviso "volverá a clasificarse
+        PostgREST — RLS administrador (solo Administrador marca; para
+        Mantenimiento/Técnico el modal abre en SOLO LECTURA: catálogo
+        visible, checkboxes deshabilitados — decisión 9.29). Quitar la
+        última etiqueta → UPDATE scraped_reports SET llm_classified_at =
+        NULL (recuela — decisión 9.13) con aviso "volverá a clasificarse
         automáticamente".</save>
     </modal>
 
@@ -811,16 +822,21 @@
   <supabase_mapping>
     <tables written="[scraped_reports](BD/scraped_reports.md), [scraped_report_labels](BD/scraped_report_labels.md), [report_labels](BD/report_labels.md), [scraper_runs](BD/scraper_runs.md), [scraper_state](BD/scraper_state.md), [report_settings](BD/report_settings.md), [external_accounts](BD/external_accounts.md), [external_sessions](BD/external_sessions.md), [damage_reports](BD/damage_reports.md) (F9.3), [audit_log](BD/audit_log.md) (triggers)" read="[scraped_reports](BD/scraped_reports.md), [scraped_report_labels](BD/scraped_report_labels.md), [report_labels](BD/report_labels.md), [scraper_runs](BD/scraper_runs.md), [report_settings](BD/report_settings.md), [external_accounts](BD/external_accounts.md), [users](BD/users.md) (usuario sistema), [user_roles](BD/users.md) (verif roles), [damage_reports](BD/damage_reports.md) (dedup + link)"/>
     <rls>
-      report_labels: SELECT/INSERT/UPDATE/DELETE = solo
+      report_labels: SELECT = has_role('administrador') OR
+        has_role('mantenimiento') OR has_role('tecnico') (chips en V9.2 /
+        V9.7 — decisión 9.29); INSERT/UPDATE/DELETE = solo
         has_role('administrador') (CRUD del tablero). ·
       scraped_reports: SELECT = has_role('administrador') OR
         has_role('mantenimiento') OR has_role('tecnico') (V9.7 lee con
         estos roles — decide 9.22); INSERT/UPDATE solo service
         role (el resolve pasa por report-resolve; sin policy de UPDATE
         para authenticated); DELETE prohibido. ·
-      scraped_report_labels: SELECT/INSERT/DELETE = administrador (picker
-        manual — F9.6); el service role escribe sin policy (bypass en
-        F9.2); UPDATE no aplica (o existe o no). ·
+      scraped_report_labels: SELECT = has_role('administrador') OR
+        has_role('mantenimiento') OR has_role('tecnico') (misma regla que
+        scraped_reports — decisión 9.29); INSERT/DELETE = administrador
+        (picker manual — F9.6, en solo lectura para el resto); el service
+        role escribe sin policy (bypass en F9.2); UPDATE no aplica (o
+        existe o no). ·
       scraper_runs: SELECT = administrador; INSERT = solo service role;
         UPDATE/DELETE prohibidos (append-only — log del job). ·
       scraper_state: RLS habilitado SIN policies para authenticated →

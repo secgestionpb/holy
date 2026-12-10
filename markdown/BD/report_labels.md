@@ -62,6 +62,7 @@ CREATE TRIGGER trg_audit_report_labels
 | Rol | Permiso |
 |---|---|
 | Administrador | SELECT / INSERT / UPDATE / DELETE (CRUD desde V9.5) |
+| Mantenimiento / Técnico | SELECT (chips en V9.2/V9.7 — decisión 9.29) |
 | Service role (Edge Function) | Bypass RLS (lectura del catálogo en F9.2) |
-| Mantenimiento / Técnico / Calidad | Sin acceso |
+| Calidad | Sin acceso |
 | anon | Sin acceso |

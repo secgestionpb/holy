@@ -12,6 +12,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { toast } from 'sonner'
+import { useAuth } from '@/lib/auth-store'
 import {
   assignLabel,
   fetchLabels,
@@ -38,6 +39,9 @@ export default function LabelPicker({ report, open, onOpenChange, onChanged }: P
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [busy, setBusy] = useState(false)
   const [loading, setLoading] = useState(false)
+  // Escritura de F9.6 = CRUD de Administrador (RLS report_labels /
+  // scraped_report_labels); Mantenimiento y Técnico solo leen (V9.2/V9.7).
+  const canEdit = useAuth((s) => s.roles).includes('administrador')
 
   useEffect(() => {
     if (!open || !report) return
@@ -98,44 +102,53 @@ export default function LabelPicker({ report, open, onOpenChange, onChanged }: P
             <Loader2 className="size-5 animate-spin text-primary" aria-label="Cargando" />
           </div>
         ) : (
-          <div className="max-h-80 space-y-1 overflow-y-auto pr-1">
-            {labels.map((label) => {
-              const checked = selected.has(label.id)
-              return (
-                <label
-                  key={label.id}
-                  className="flex cursor-pointer items-start gap-3 rounded-md border border-border px-3 py-2.5 hover:bg-muted/60"
-                >
-                  <Checkbox
-                    checked={checked}
-                    disabled={busy}
-                    onCheckedChange={(v) => void toggle(label, v === true)}
-                    className="mt-0.5"
-                  />
-                  <span className="min-w-0 flex-1">
-                    <span className="flex flex-wrap items-center gap-1.5">
-                      <span className="text-sm font-medium">{label.name}</span>
-                      {!label.damage_eligible && (
-                        <Badge variant="secondary" className="text-[10px]">
-                          no es daño
-                        </Badge>
-                      )}
-                      {!label.is_active && (
-                        <Badge variant="outline" className="text-[10px]">
-                          inactiva
-                        </Badge>
+          <>
+            {!canEdit && (
+              <p className="rounded-md border border-border bg-muted/40 px-3 py-2 text-[12.5px] text-muted-foreground">
+                Vista de solo lectura: solo Administrador puede asignar o quitar etiquetas.
+              </p>
+            )}
+            <div className="max-h-80 space-y-1 overflow-y-auto pr-1">
+              {labels.map((label) => {
+                const checked = selected.has(label.id)
+                return (
+                  <label
+                    key={label.id}
+                    className={`flex items-start gap-3 rounded-md border border-border px-3 py-2.5 ${
+                      canEdit ? 'cursor-pointer hover:bg-muted/60' : ''
+                    }`}
+                  >
+                    <Checkbox
+                      checked={checked}
+                      disabled={busy || !canEdit}
+                      onCheckedChange={(v) => void toggle(label, v === true)}
+                      className="mt-0.5"
+                    />
+                    <span className="min-w-0 flex-1">
+                      <span className="flex flex-wrap items-center gap-1.5">
+                        <span className="text-sm font-medium">{label.name}</span>
+                        {!label.damage_eligible && (
+                          <Badge variant="secondary" className="text-[10px]">
+                            no es daño
+                          </Badge>
+                        )}
+                        {!label.is_active && (
+                          <Badge variant="outline" className="text-[10px]">
+                            inactiva
+                          </Badge>
+                        )}
+                      </span>
+                      {label.description && (
+                        <span className="mt-0.5 block text-xs text-muted-foreground">
+                          {label.description}
+                        </span>
                       )}
                     </span>
-                    {label.description && (
-                      <span className="mt-0.5 block text-xs text-muted-foreground">
-                        {label.description}
-                      </span>
-                    )}
-                  </span>
-                </label>
-              )
-            })}
-          </div>
+                  </label>
+                )
+              })}
+            </div>
+          </>
         )}
 
         <DialogFooter className="items-center justify-between sm:justify-between">

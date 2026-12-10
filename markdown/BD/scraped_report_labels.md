@@ -35,6 +35,7 @@ CREATE INDEX idx_srl_label ON scraped_report_labels (label_id);
 | Rol | Permiso |
 |---|---|
 | Administrador | SELECT / INSERT / DELETE (picker manual, F9.6) |
+| Mantenimiento / Técnico | SELECT (chips en V9.2/V9.7 — decisión 9.29) |
 | Service role (report-sync) | Bypass RLS (INSERT de F9.2) |
-| Mantenimiento / Técnico / Calidad | Sin acceso |
+| Calidad | Sin acceso |
 | UPDATE | No aplica (o la fila existe o no se crea) |

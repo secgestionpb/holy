@@ -129,7 +129,7 @@ export default function Planes() {
       )}
 
       <Dialog open={inspectPlan !== null} onOpenChange={(open) => { if (!open) setInspectPlan(null) }}>
-        <DialogContent className='max-w-4xl'>
+        <DialogContent className='w-[95vw] max-w-[1400px] sm:max-w-[1400px] max-h-[90dvh] overflow-y-auto'>
           <DialogHeader>
             <DialogTitle>OTs pendientes — {inspectPlan?.name}</DialogTitle>
             <DialogDescription>
@@ -147,7 +147,7 @@ export default function Planes() {
               Este plan no tiene OTs pendientes.
             </div>
           ) : (
-            <div className='max-h-[60vh] overflow-y-auto'>
+            <div className='max-h-[80vh] overflow-y-auto'>
               <Table>
                 <TableHeader>
                   <TableRow>

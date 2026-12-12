@@ -62,7 +62,7 @@ export default function ReportesApp() {
 
   return (
     <div className="space-y-5">
-      <header className="flex flex-wrap items-start justify-between gap-3">
+      <header className="flex flex-wrap items-start justify-between gap-3 px-4">
         <div>
           <h1 className="font-heading text-2xl font-bold">Reportes del App</h1>
           <p className="text-sm text-muted-foreground">

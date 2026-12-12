@@ -1,5 +1,6 @@
-import { useState, type ChangeEvent } from 'react'
-import { Loader2, Paperclip, X } from 'lucide-react'
+import { useCallback, useEffect, useState, type ChangeEvent } from 'react'
+import { ClipboardPaste, Loader2, Paperclip, X } from 'lucide-react'
+import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -20,6 +21,17 @@ type Props = {
   onSaved: () => void
 }
 
+/** Extensión razonable para un Blob de imagen (lo pegado no trae nombre). */
+function extFromMime(type: string): string {
+  const subtype = type.split('/')[1] ?? ''
+  const alias: Record<string, string> = { jpeg: 'jpg', 'svg+xml': 'svg' }
+  return (alias[subtype] ?? (subtype || 'png')).split(';')[0]
+}
+
+function clipboardReadSupported(): boolean {
+  return typeof navigator !== 'undefined' && 'clipboard' in navigator && typeof navigator.clipboard?.read === 'function'
+}
+
 export function DamageReportDialog({ open, onOpenChange, onSaved }: Props) {
   const [location, setLocation] = useState('')
   const [description, setDescription] = useState('')
@@ -27,6 +39,81 @@ export function DamageReportDialog({ open, onOpenChange, onSaved }: Props) {
   const [serverError, setServerError] = useState<string | null>(null)
   const [localError, setLocalError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
+  const [pasting, setPasting] = useState(false)
+
+  /**
+   * Agrega imágenes a la cola (Adjuntar fotos, Ctrl+V o botón "Pegar").
+   * Las renombra a pegada-N.ext (lo pegado llega como "image.png") y
+   * evita duplicados exactos (mismo tamaño + tipo).
+   */
+  const addImages = useCallback((incoming: File[]) => {
+    if (incoming.length === 0) return
+    setFiles((current) => {
+      const next = [...current]
+      for (const image of incoming) {
+        if (next.some((file) => file.size === image.size && file.type === image.type)) continue
+        next.push(
+          new File([image], `pegada-${next.length + 1}.${extFromMime(image.type)}`, {
+            type: image.type,
+            lastModified: Date.now(),
+          }),
+        )
+      }
+      return next
+    })
+  }, [])
+
+  // Ctrl+V / ⌘V con el modal abierto: las imágenes del portapapeles entran
+  // a la misma cola. Solo se cancela el pegado si HABÍA imagen; el texto
+  // se pega normal en Descripción/Localización.
+  useEffect(() => {
+    if (!open) return
+    function onPaste(event: ClipboardEvent) {
+      const images = Array.from(event.clipboardData?.items ?? [])
+        .filter((item) => item.kind === 'file' && item.type.startsWith('image/'))
+        .map((item) => item.getAsFile())
+        .filter((file): file is File => file instanceof File)
+      if (images.length === 0) return
+      event.preventDefault()
+      addImages(images)
+    }
+    window.addEventListener('paste', onPaste)
+    return () => window.removeEventListener('paste', onPaste)
+  }, [open, addImages])
+
+  /** Botón "Pegar del portapapeles" (navigator.clipboard.read). */
+  async function pasteFromClipboard() {
+    if (!clipboardReadSupported()) {
+      toast.error('Tu navegador no permite leer el portapapeles con un botón: usa Ctrl+V.')
+      return
+    }
+    setPasting(true)
+    try {
+      const items = await navigator.clipboard.read()
+      const images: File[] = []
+      for (const item of items) {
+        for (const type of item.types) {
+          if (!type.startsWith('image/')) continue
+          const blob = await item.getType(type)
+          images.push(new File([blob], `portapapeles.${extFromMime(type)}`, { type }))
+        }
+      }
+      if (images.length === 0) {
+        toast.info('El portapapeles no contiene una imagen.')
+        return
+      }
+      addImages(images)
+    } catch (error) {
+      const denied = error instanceof DOMException && error.name === 'NotAllowedError'
+      toast.error(
+        denied
+          ? 'Permiso de portapapeles denegado: usa Ctrl+V para pegar la imagen.'
+          : 'No se pudo leer el portapapeles: usa Ctrl+V para pegar la imagen.',
+      )
+    } finally {
+      setPasting(false)
+    }
+  }
 
   function onPickFiles(event: ChangeEvent<HTMLInputElement>) {
     const picked = Array.from(event.target.files ?? [])
@@ -120,6 +207,10 @@ export function DamageReportDialog({ open, onOpenChange, onSaved }: Props) {
                 </label>
               </Button>
               <input id="dr-files" type="file" accept="image/*" multiple className="hidden" onChange={(event) => onPickFiles(event)} />
+              <Button type="button" variant="outline" size="sm" disabled={pasting} onClick={() => void pasteFromClipboard()}>
+                {pasting ? <Loader2 className="animate-spin" /> : <ClipboardPaste />}
+                Pegar del portapapeles
+              </Button>
               <span className="text-[12.5px] text-muted-foreground">
                 {files.length > 0 ? `${files.length} archivo(s) en cola` : 'Opcional'}
               </span>
@@ -142,7 +233,8 @@ export function DamageReportDialog({ open, onOpenChange, onSaved }: Props) {
               </ul>
             )}
             <p className="text-[12px] text-muted-foreground">
-              «Reportado por» y la fecha/hora se registran automáticamente al guardar.
+              También puedes pegar una imagen con Ctrl+V (o el botón «Pegar del portapapeles»). «Reportado por» y la
+              fecha/hora se registran automáticamente al guardar.
             </p>
           </div>
 

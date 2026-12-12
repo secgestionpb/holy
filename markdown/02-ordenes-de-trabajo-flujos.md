@@ -502,7 +502,12 @@ Decisiones de rol y UI resueltas en esta sesión: **cancelación solo Mantenimie
         <field>reportado por (automático) | fecha/hora (automática) — solo
           lectura</field>
         <field>evidencia fotográfica (opcional, hasta N fotos →
-          wo_evidence)</field>
+          wo_evidence). Tres vías a la MISMA cola de archivos: adjuntar
+          archivo, PEGAR con Ctrl+V (evento paste mientras el modal está
+          abierto — solo se intercepta si el portapapeles trae imagen) o
+          botón "Pegar del portapapeles" (navigator.clipboard.read, con
+          aviso si el navegador lo bloquea). Lo pegado se renombra a
+          pegada-N.ext y se deduplica por tamaño+tipo.</field>
       </fields>
       <save_actions>INSERT (RLS por rol) → auditoría "Crear" → Edge Function
         dispara Evento 5 "Reporte de daño nuevo" (correo INMEDIATO a

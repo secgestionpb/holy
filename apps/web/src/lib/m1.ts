@@ -46,6 +46,9 @@ export type AssetRow = {
   code: string
   name: string
   description: string | null
+  brand: string | null
+  capacity: string | null
+  serial_number: string | null
   criticality: Criticality
   operational_status: OperationalStatus
   life_stage: LifeStage
@@ -313,6 +316,9 @@ export type AssetInput = {
   criticality: Criticality
   commissioning_date: string
   description?: string | null
+  brand?: string | null
+  capacity?: string | null
+  serial_number?: string | null
   expected_lifespan_value?: number | null
   lifespan_unit?: LifespanUnit | null
   has_usage_counter?: boolean

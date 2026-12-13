@@ -395,6 +395,9 @@ export default function ActivoFicha() {
                 <InfoPair label="Puesta en operación" value={formatDate(asset.commissioning_date)} />
                 <InfoPair label="Estado operativo" value={OPERATIONAL_LABELS[asset.operational_status]} />
                 <InfoPair label="Etapa de vida" value={LIFE_STAGE_LABELS[asset.life_stage]} />
+                <InfoPair label="Marca" value={asset.brand ?? '—'} />
+                <InfoPair label="Capacidad" value={asset.capacity ?? '—'} />
+                <InfoPair label="Serie" value={<span className="font-mono">{asset.serial_number ?? '—'}</span>} />
                 <InfoPair
                   label="Vida útil esperada"
                   value={

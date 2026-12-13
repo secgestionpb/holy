@@ -62,6 +62,9 @@ const schema = z
     responsible_user_id: z.string(),
     operational_status: z.enum(['operational', 'inactive']),
     description: z.string().trim(),
+    brand: z.string().trim(),
+    capacity: z.string().trim(),
+    serial_number: z.string().trim(),
     notes: z.string().trim(),
     with_warranty: z.boolean(),
     warranty_provider: z.string().trim(),
@@ -135,6 +138,9 @@ export default function ActivoForm() {
       responsible_user_id: '',
       operational_status: 'operational',
       description: '',
+      brand: '',
+      capacity: '',
+      serial_number: '',
       notes: '',
       with_warranty: false,
       warranty_provider: '',
@@ -174,6 +180,9 @@ export default function ActivoForm() {
                 responsible_user_id: row.responsible_user_id ?? '',
                 operational_status: row.operational_status,
                 description: row.description ?? '',
+                brand: row.brand ?? '',
+                capacity: row.capacity ?? '',
+                serial_number: row.serial_number ?? '',
                 notes: row.notes ?? '',
                 with_warranty: false,
                 warranty_provider: '',
@@ -275,6 +284,9 @@ export default function ActivoForm() {
       criticality: values.criticality as Criticality,
       commissioning_date: values.commissioning_date,
       description: values.description || null,
+      brand: values.brand || null,
+      capacity: values.capacity || null,
+      serial_number: values.serial_number || null,
       notes: values.notes || null,
       expected_lifespan_value: values.expected_lifespan_value
         ? Number(values.expected_lifespan_value)
@@ -644,6 +656,29 @@ export default function ActivoForm() {
               <div className="space-y-2">
                 <Label htmlFor="a-notes">Notas internas</Label>
                 <Textarea id="a-notes" rows={3} {...register('notes')} />
+              </div>
+            </div>
+          </section>
+
+          <section className="space-y-4 rounded-lg border border-border p-5">
+            <div>
+              <h2 className="text-[15px] font-semibold">Datos técnicos (opcional)</h2>
+              <p className="text-[13px] text-muted-foreground">
+                Marca, capacidad y número de serie. La capacidad es texto libre (ej. «12,000 BTU», «500 L»).
+              </p>
+            </div>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+              <div className="space-y-2">
+                <Label htmlFor="a-brand">Marca</Label>
+                <Input id="a-brand" placeholder="Ej. Carrier" {...register('brand')} />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="a-capacity">Capacidad</Label>
+                <Input id="a-capacity" placeholder="Ej. 12,000 BTU" {...register('capacity')} />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="a-serial">Serie</Label>
+                <Input id="a-serial" className="font-mono" placeholder="Ej. ABC123456" {...register('serial_number')} />
               </div>
             </div>
           </section>

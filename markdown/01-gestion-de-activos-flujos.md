@@ -259,6 +259,16 @@ Decisiones de rol resueltas en esta sesión: **CRUD de Categorías → Mantenimi
             registra una garantía vigente, si no "Sin garantía"; luego la
             gobierna el motor de garantías o Mantenimiento — ver
             decisiones_taken)</field>
+          <field>descripción y notas internas (texto libre, opcionales)</field>
+        </section>
+        <section name="Datos técnicos (opcional)">
+          <field>marca (texto libre, nullable)</field>
+          <field>capacidad (texto libre, nullable — ej. "12,000 BTU",
+            "500 L"; sin unidades predefinidas)</field>
+          <field>serie / número de serie (texto libre, nullable)</field>
+          <note>Las 3 columnas son TEXT NULL en BD (assets.brand,
+            assets.capacity, assets.serial_number); vacío = NULL. Los cambios
+            quedan en el Historial vía trigger de auditoría.</note>
         </section>
       </sections>
       <save_actions>Validación → INSERT (RLS: solo Mantenimiento) → trigger de
@@ -283,8 +293,10 @@ Decisiones de rol resueltas en esta sesión: **CRUD de Categorías → Mantenimi
       <tabs>
         <tab name="General">
           <content>Todos los campos de identificación/clasificación en modo
-            lectura; ruta de ubicación (clicable, navega al nodo del árbol);
-            responsable; documentación resumida.</content>
+            lectura; datos técnicos (marca, capacidad, serie — «—» si están
+            vacíos); ruta de ubicación (clicable, navega al nodo del árbol);
+            responsable; bloque de descripción y notas internas cuando tienen
+            contenido; documentación resumida.</content>
         </tab>
         <tab name="Estado y Vida Útil">
           <content>

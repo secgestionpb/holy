@@ -17,6 +17,9 @@ CREATE TABLE assets (
                         -- editable: [Prefijo]-[Ubicación]-[Consecutivo]
     name                TEXT NOT NULL,
     description         TEXT NULL,
+    brand               TEXT NULL,           -- Marca (agregado en 20261212000001)
+    capacity            TEXT NULL,           -- Capacidad, texto libre ("12,000 BTU")
+    serial_number       TEXT NULL,           -- Serie / número de serie
     criticality         TEXT NOT NULL CHECK (criticality IN
                           ('high','medium','low')),
     operational_status  TEXT NOT NULL DEFAULT 'operational'

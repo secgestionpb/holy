@@ -87,6 +87,24 @@
       del supervisor). SELECT ampliado a esos mismos 3 roles; la ESCRITURA
       del picker manual (F9.6) sigue siendo de Administrador y el modal
       abre en solo lectura para el resto.</decision>
+    <decision n="9.30">ASIGNAR EL REPORTE A UN USUARIO DE MANTENIMIENTO
+      DESDE M9.5 (user: "al oprimir el botón Atender quiero poder asignar
+      la tarea a un usuario del departamento de mantenimiento… solo los
+      usuarios con rol Mantenimiento pueden asignar"): el modal Atender
+      gana un bloque "Asignar a" = select de usuarios + botón "Asignar"
+      (roles administrador | mantenimiento — el técnico NO asigna). El
+      listado viene de GET /api/users/assignable de la web externa
+      (respuesta {groups:[{id,label,users:[{username,displayName,cargo}]}]}
+      — 15 grupos; el select usa SOLO el grupo id="maintenance"
+      "Mantenimiento") y lo consume la nueva Edge Function report-assign:
+      la web exige cookie pb_session y no sirve CORS, así que el front
+      JAMÁS la llama directo (patrón report-resolve). La asignación se
+      registra SOLO en la web externa (user: "solo empujar a la web"):
+      PATCH /api/reports/&lt;id&gt;/assign con {"assignedTo":["&lt;username&gt;"]}
+      → 200 {report:{…,assignedTo,assignedAt,assignedBy}}; el CMMS NO
+      escribe nada en su BD (sin columnas ni tablas nuevas, sin RLS) y el
+      indicador "Asignado a" se lee de raw.assignedTo que el sync ya
+      ingiere cada 60 s.</decision>
   </decisions_taken>
 
   <navigation>
@@ -325,6 +343,19 @@
         onError → "imagen no disponible" (URL pública Vercel Blob —
         decisión 9.21; accesible directamente desde el navegador,
         verificado).</content>
+      <assign>BLOQUE "ASIGNAR A" (decisión 9.30 — solo roles
+        administrador | mantenimiento; el técnico no lo ve): select con
+        los usuarios del grupo "Mantenimiento" de /api/users/assignable
+        (label "displayName — cargo") + botón "Asignar" al lado del
+        select (deshabilitado sin selección o durante el envío). Se carga
+        la lista al abrir el modal: cargando → select deshabilitado;
+        error → select deshabilitado con aviso breve (Resolve sigue
+        funcionando). Éxito → toast "Reporte asignado a X" + el bloque
+        muestra el indicador "Asignado a: X · fecha" (se inicializa desde
+        raw.assignedTo / raw.assignedAt y se actualiza con la respuesta
+        de la EF). Para los demás roles el bloque NO se renderiza; si el
+        reporte ya viene asignado, el indicador se muestra igual en solo
+        lectura.</assign>
       <footer>Botón "Resolve" (primario) → cambia a M9.6 ·
         Cerrar.</footer>
     </modal>
@@ -632,11 +663,56 @@
       <tables written="[scraped_reports](BD/scraped_reports.md), [external_sessions](BD/external_sessions.md)" read="[scraped_reports](BD/scraped_reports.md), [external_accounts](BD/external_accounts.md), [scraper_state](BD/scraper_state.md)"/>
     </flow>
 
+    <flow id="F9.10" name="Asignación del reporte a un usuario de Mantenimiento" actor="Administrador / Mantenimiento (M9.5) → Edge Function report-assign">
+      <entry>M9.5 (paso detalle) → bloque "Asignar a" (decisión 9.30):
+        select de usuarios del grupo Mantenimiento + botón "Asignar".
+        Roles: administrador | mantenimiento (requireActor — el técnico
+        recibe 403).</entry>
+      <steps>
+        <step>1. Al abrir M9.5 con rol habilitado → GET
+          /functions/v1/report-assign?action=list (JWT del usuario) →
+          la EF valida requireActor(admin | mantenimiento) → obtiene la
+          sesión de la web con la identidad del usuario (mismo paso 3 de
+          F9.8: external_accounts → external_sessions → login →
+          fallback scraper) → GET /api/users/assignable con cookie
+          pb_session → 307/login o HTML → re-login 1 vez y reintenta →
+          devuelve {users:[{username,displayName,cargo}]} filtrando el
+          grupo id="maintenance" (la web responde {groups:[…]} con 15
+          grupos; el CMMS normaliza).</step>
+        <step>2. El front puebla el Select (displayName — cargo) y
+          habilita "Asignar". Si la lista falla → select deshabilitado
+          con aviso; M9.5 y Resolve siguen operativos (AF9.14).</step>
+        <step>3. Clic "Asignar" → POST /functions/v1/report-assign con
+          {reportId, assignedTo:["&lt;username&gt;"]} (JWT) → la EF
+          re-valida server-side el reporte (no existe → 404; resolved =
+          true → 409 "ya resuelto") → PATCH /api/reports/&lt;id&gt;/assign
+          con cookie pb_session y body {"assignedTo":["&lt;username&gt;"]}
+          (redirect: "manual"; manejo idéntico a pushResolve: HTML de
+          login → re-login 1 vez y reintenta — AF9.2; 404 → not_found;
+          5xx/red → error).</step>
+        <step>4. Éxito (200 JSON {report:{…,assignedTo,assignedAt,
+          assignedBy}}) → la EF responde {ok, report} → front:
+          toast.success "Reporte asignado a X" + indicador "Asignado a:
+          X · fecha" en M9.5. El modal PERMANECE abierto (se puede seguir
+          a Resolve). Fallo → toast.error con el mensaje de la EF, sin
+          indicador.</step>
+      </steps>
+      <rules>La asignación NO cambia el estado del reporte (sigue
+        resolved = false), NO bloquea Resolve ni el export, y NO se
+        persiste en el CMMS: es 100% un push a la web (decisión 9.30) —
+        el próximo sync (60 s) refresca raw.assignedTo y el indicador se
+        re-inicializa solo. Reasignar un reporte ya asignado es válido
+        (el endpoint de la web recibe el array assignedTo). Sin eventos
+        T2 ni notificaciones: el usuario asignado NO recibe aviso del
+        CMMS.</rules>
+      <tables written="(sin escritura en BD — la asignación vive solo en la web externa)" read="[scraped_reports](BD/scraped_reports.md) (re-validación), [external_accounts](BD/external_accounts.md), [external_sessions](BD/external_sessions.md), [scraper_state](BD/scraper_state.md) (sesión pb_session)"/>
+    </flow>
+
   </flows>
 
   <alternative_flows>
     <note>Flujos alternativos y de error de la iteración de edición
-      (F9.8/F9.9). Cada uno indica detección → comportamiento →
+      (F9.8/F9.9/F9.10). Cada uno indica detección → comportamiento →
       estado final.</note>
 
     <alt id="AF9.1" name="Usuario sin cuenta externa vinculada">
@@ -762,6 +838,43 @@
       <final>Sin escritura.</final>
     </alt>
 
+    <alt id="AF9.13" name="Rol sin permiso para asignar (técnico / calidad)">
+      <detect>Un usuario con rol técnico (o sin rol admin|mantenimiento)
+        abre M9.5 en V9.7.</detect>
+      <behavior>El bloque "Asignar a" NO se renderiza (solo lectura: si
+        raw.assignedTo existe se muestra el indicador). Si se llama
+        igualmente a report-assign → 403 "No tiene permiso para esta
+        operación" (requireActor server-side, no se confía en el
+        front).</behavior>
+      <final>Sin asignación; Atender/Resolve siguen funcionando igual
+        (F9.8 es independiente).</final>
+    </alt>
+
+    <alt id="AF9.14" name="Lista de usuarios o push de asignación fallan">
+      <detect>GET /api/users/assignable o PATCH /api/reports/&lt;id&gt;/assign
+        devuelven 5xx / error de red, o la web responde HTML de login
+        tras el re-login.</detect>
+      <behavior>Lista caída → select deshabilitado con aviso breve, sin
+        bloquear M9.5 ni M9.6. Push caído → toast.error con el mensaje y
+        SIN indicador "Asignado a" (no se inventa estado local: el CMMS
+        no persiste la asignación). Sesión expirada → la EF
+        reintenta con re-login UNA vez (patrón AF9.2) y solo si vuelve a
+        fallar se reporta el error.</behavior>
+      <final>Estado del reporte intacto (resolved = false); reintento
+        manual del usuario (volver a presionar Asignar).</final>
+    </alt>
+
+    <alt id="AF9.15" name="Asignación rechazada por la web (404 / 409)">
+      <detect>La EF recibe 404 (reporte ya no existe en la web) o 404
+        interno del report-local (resolved = true entre M9.5 y el clic) →
+        409 "ya resuelto".</detect>
+      <behavior>409 → toast.error "El reporte ya fue resuelto" y la
+        tarjeta sale de V9.7 en el próximo refresh (60 s). 404 →
+        toast.error "ya no existe en la web"; la fila local queda como
+        está hasta que report-sync la reconcilie.</behavior>
+      <final>Sin asignación registrada; sin escritura local.</final>
+    </alt>
+
   </alternative_flows>
 
   <cross_module_flows>
@@ -873,7 +986,13 @@
       report-accounts (REQUIERE JWT admin — invocada desde S9.1/M9.7):
         CRUD de external_accounts con cifrado/descifrado AES-GCM
         (PB_ENCRYPT_KEY) y validación de rol administrador
-        server-side.
+        server-side. ·
+      report-assign (REQUIERE JWT — invocada desde M9.5): F9.10, valida
+        requireActor(admin | mantenimiento), proxy de la web externa —
+        ?action=list → GET /api/users/assignable (grupo maintenance) y
+        POST {reportId, assignedTo} → PATCH /api/reports/&lt;id&gt;/assign —
+        con la sesión pb_session del usuario (fallback scraper) y SIN
+        escritura en el CMMS (la asignación vive solo en la web).
     </edge_functions>
     <storage>Bucket EXISTENTE ot_evidencias para la evidencia de
       resolución (decisión 9.21): carpeta &lt;report_id&gt;/ — subida por

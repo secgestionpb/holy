@@ -1,7 +1,7 @@
 # external_accounts
 
 > Módulo 9 — Mapeo EXPLÍCITO usuario CMMS → cuenta en la web externa de reportes (decisión 9.18). Cada resolución hecha desde el CMMS usa las credenciales del usuario que atiende, para que la web quede con `x-pb-user` real. Alta por Administrador en V9.6 (modal M9.7). Username distinto del email (no se deriva).
-> Flujos: F9.8 (resolve), F9.9 (fallback) / Vistas: S9.1, M9.7 — [09-reportes-externos-flujos.md](../09-reportes-externos-flujos.md)
+> Flujos: F9.8 (resolve), F9.9 (fallback), F9.10 (asignación) / Vistas: S9.1, M9.7 — [09-reportes-externos-flujos.md](../09-reportes-externos-flujos.md)
 
 ```sql
 CREATE TABLE external_accounts (

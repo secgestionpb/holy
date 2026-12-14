@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
-import { ImagePlus, Loader2 } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { ImagePlus, Loader2, UserPlus } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
@@ -11,10 +11,19 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Label } from '@/components/ui/label'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import { toast } from 'sonner'
+import { isAdmin, useAuth } from '@/lib/auth-store'
 import { compressImage, fileSizeError } from '@/lib/upload-utils'
-import { fmtDateTime, resolveReport, type ScrapedReport } from '@/lib/m9'
+import {
+  assignReport,
+  fetchAssignableUsers,
+  fmtDateTime,
+  resolveReport,
+  type AssignableUser,
+  type ScrapedReport,
+} from '@/lib/m9'
 
 type Props = {
   report: ScrapedReport | null
@@ -38,6 +47,19 @@ function reportTitle(description: string): string {
   return clean.length > 60 ? `${clean.slice(0, 60)}…` : clean
 }
 
+/** Asignación vigente según el payload crudo de la web (F9.10 — 9.30). */
+function readAssigned(
+  raw: Record<string, unknown> | null | undefined,
+): { username: string; at: string | null } | null {
+  const list = Array.isArray(raw?.assignedTo) ? raw.assignedTo : []
+  const names = list.filter((v): v is string => typeof v === 'string' && v.length > 0)
+  if (names.length === 0) return null
+  return {
+    username: names.join(', '),
+    at: typeof raw?.assignedAt === 'string' ? raw.assignedAt : null,
+  }
+}
+
 /**
  * M9.5 + M9.6 (decisión 9.27 — dos pasos): "Atender" solo MUESTRA el
  * resto de la información + imagen con onError; "Resolve" despliega el
@@ -54,6 +76,80 @@ export default function ResolveDialog({ report, open, onOpenChange, onResolved }
   const [imgFailed, setImgFailed] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
+
+  // --- Asignación (F9.10 — decisión 9.30) ---
+  const roles = useAuth((s) => s.roles)
+  const canAssign = isAdmin(roles) || roles.includes('mantenimiento')
+  const [users, setUsers] = useState<AssignableUser[]>([])
+  const [usersLoading, setUsersLoading] = useState(false)
+  const [usersError, setUsersError] = useState<string | null>(null)
+  const [selectedUser, setSelectedUser] = useState('')
+  const [assigning, setAssigning] = useState(false)
+  const [assigned, setAssigned] = useState<
+    { id: string; username: string; at: string | null } | null
+  >(null)
+  const initedIdRef = useRef<string | null>(null)
+  const usersSeqRef = useRef(0)
+
+  const loadUsers = useCallback(async () => {
+    const seq = ++usersSeqRef.current
+    setUsersLoading(true)
+    setUsersError(null)
+    try {
+      const list = await fetchAssignableUsers()
+      if (seq !== usersSeqRef.current) return
+      setUsers(list)
+    } catch (err) {
+      if (seq !== usersSeqRef.current) return
+      setUsersError(err instanceof Error ? err.message : 'No se pudo cargar la lista de usuarios.')
+    } finally {
+      if (seq === usersSeqRef.current) setUsersLoading(false)
+    }
+  }, [])
+
+  // Al abrir con un reporte: indicador desde raw + (si el rol asigna) lista
+  // Una sola vez por reporte — el polling de V9.7 reemplaza el objeto cada
+  // 60 s y no debe pisar la selección del usuario (mismo id → no re-inicia).
+  useEffect(() => {
+    if (!open || !report || initedIdRef.current === report.id) return
+    initedIdRef.current = report.id
+    // Re-apertura del mismo reporte: conserva lo ya asignado (raw puede ir
+    // hasta 60 s atrasado tras el sync); con otro reporte toma raw.
+    const fromRaw = readAssigned(report.raw)
+    setAssigned((prev) =>
+      prev && prev.id === report.id
+        ? prev
+        : fromRaw
+          ? { id: report.id, ...fromRaw }
+          : null,
+    )
+    setSelectedUser('')
+    setUsersError(null)
+    if (!canAssign) {
+      setUsers([])
+      setUsersLoading(false)
+      return
+    }
+    // Solo si la lista quedó vacía (error o primera carga) — reintenta
+    if (users.length === 0) void loadUsers()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, report, canAssign, loadUsers])
+
+  // Refresco del indicador cuando el sync trae assignedTo nuevo
+  useEffect(() => {
+    if (!report) return
+    const next = readAssigned(report.raw)
+    if (!next) return
+    setAssigned((prev) => {
+      const value = { id: report.id, ...next }
+      return prev &&
+        prev.id === value.id &&
+        prev.username === value.username &&
+        prev.at === value.at
+        ? prev
+        : value
+    })
+  }, [report])
 
   // Revoke del object URL al cambiar la foto o al desmontar
   useEffect(() => {
@@ -72,6 +168,10 @@ export default function ResolveDialog({ report, open, onOpenChange, onResolved }
       setPreview(null)
       setImgFailed(false)
       setSubmitting(false)
+      // re-al abrir: relee raw.assignedTo y recarga la lista (9.30)
+      initedIdRef.current = null
+      setSelectedUser('')
+      setAssigning(false)
     }
     onOpenChange(next)
   }
@@ -98,6 +198,30 @@ export default function ResolveDialog({ report, open, onOpenChange, onResolved }
     setFile(chosen)
     setPreview(URL.createObjectURL(chosen))
     event.target.value = '' // permite re-seleccionar el mismo archivo
+  }
+
+  async function submitAssign() {
+    if (!report || !selectedUser || assigning) return
+    const displayName = users.find((u) => u.username === selectedUser)?.displayName ?? selectedUser
+    setAssigning(true)
+    try {
+      const result = await assignReport({ reportId: report.id, username: selectedUser })
+      if (!result.ok) {
+        toast.error(result.message ?? 'No se pudo asignar el reporte.')
+        return
+      }
+      const payload = readAssigned(result.report)
+      setAssigned(
+        payload
+          ? { id: report.id, ...payload }
+          : { id: report.id, username: displayName, at: new Date().toISOString() },
+      )
+      toast.success(`Reporte asignado a ${displayName}`)
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'No se pudo asignar el reporte.')
+    } finally {
+      setAssigning(false)
+    }
   }
 
   async function submit() {
@@ -142,6 +266,8 @@ export default function ResolveDialog({ report, open, onOpenChange, onResolved }
   if (!report) return null
 
   const links = report.scraped_report_labels ?? []
+  // solo el indicador del reporte en pantalla (el estado puede traer el anterior)
+  const shownAssigned = assigned && assigned.id === report.id ? assigned : null
 
   return (
     <Dialog open={open} onOpenChange={handleClose}>
@@ -213,6 +339,75 @@ export default function ResolveDialog({ report, open, onOpenChange, onResolved }
                 </dd>
               </div>
             </dl>
+
+            {/* Asignación (F9.10 — decisión 9.30) */}
+            {canAssign && (
+              <div className="space-y-2 rounded-md border border-border bg-muted/40 p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <Label
+                    htmlFor="assign-user"
+                    className="text-xs font-medium tracking-wide text-muted-foreground uppercase"
+                  >
+                    <UserPlus className="mr-1 inline size-3.5" aria-hidden />
+                    Asignar a
+                  </Label>
+                  {shownAssigned && (
+                    <span className="text-xs text-muted-foreground">
+                      Asignado a{' '}
+                      <span className="font-medium text-foreground">{shownAssigned.username}</span>
+                      {shownAssigned.at ? ` · ${fmtDateTime(shownAssigned.at)}` : ''}
+                    </span>
+                  )}
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Select
+                    value={selectedUser || undefined}
+                    onValueChange={setSelectedUser}
+                    disabled={usersLoading || usersError !== null}
+                  >
+                    <SelectTrigger
+                      id="assign-user"
+                      className="h-9 min-w-56 flex-1"
+                      aria-label="Usuario de Mantenimiento a asignar"
+                    >
+                      <SelectValue
+                        placeholder={
+                          usersLoading
+                            ? 'Cargando usuarios…'
+                            : usersError
+                              ? 'Lista no disponible'
+                              : 'Selecciona un usuario'
+                        }
+                      />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {users.map((user) => (
+                        <SelectItem key={user.username} value={user.username}>
+                          {user.displayName}
+                          {user.cargo ? ` — ${user.cargo}` : ''}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <Button
+                    size="sm"
+                    onClick={() => void submitAssign()}
+                    disabled={!selectedUser || assigning || usersLoading}
+                  >
+                    {assigning && <Loader2 className="size-4 animate-spin" aria-hidden />}
+                    Asignar
+                  </Button>
+                </div>
+                {usersError && <p className="text-xs text-destructive">{usersError}</p>}
+              </div>
+            )}
+            {!canAssign && shownAssigned && (
+              <p className="text-xs text-muted-foreground">
+                Asignado a{' '}
+                <span className="font-medium text-foreground">{shownAssigned.username}</span>
+                {shownAssigned.at ? ` · ${fmtDateTime(shownAssigned.at)}` : ''}
+              </p>
+            )}
 
             <DialogFooter>
               <Button variant="outline" onClick={() => handleClose(false)}>

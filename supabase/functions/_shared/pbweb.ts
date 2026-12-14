@@ -304,3 +304,161 @@ export async function pushResolveForUser(o: {
     };
   }
 }
+
+// ============ Asignación a Mantenimiento (F9.10 — decisión 9.30) ============
+
+export type AssignableUser = { username: string; displayName: string; cargo: string };
+
+export type PbUsersOutcome =
+  | { kind: "ok"; users: AssignableUser[] }
+  | { kind: "html" } // 307/HTML de login → sesión rechazada
+  | { kind: "error"; message: string };
+
+const LOGIN_RE = /^\s*<(!doctype|html)/i;
+
+function isLoginRedirect(resp: Response, text: string): boolean {
+  if (resp.status >= 300 && resp.status < 400) {
+    return (resp.headers.get("location") ?? "").includes("login");
+  }
+  return LOGIN_RE.test(text);
+}
+
+/**
+ * GET /api/users/assignable con la cookie pb_session. La web responde
+ * {groups:[{id,label,users:[{username,displayName,cargo}]}]} con 15
+ * grupos; el CMMS usa SOLO el grupo "maintenance" (el select de M9.5).
+ */
+export async function fetchAssignableUsers(cookie: string): Promise<PbUsersOutcome> {
+  try {
+    const resp = await fetch(`${PB_BASE}/api/users/assignable`, {
+      headers: { Cookie: `pb_session=${cookie}`, Accept: "application/json" },
+      redirect: "manual",
+    });
+    const text = await resp.text().catch(() => "");
+    if (isLoginRedirect(resp, text)) return { kind: "html" };
+    if (!resp.ok) {
+      return { kind: "error", message: `HTTP ${resp.status}: ${text.slice(0, 200)}` };
+    }
+    let data: unknown;
+    try {
+      data = JSON.parse(text);
+    } catch {
+      return { kind: "error", message: "La web externa no devolvió JSON." };
+    }
+    const groups = (data as { groups?: Array<{ id?: string; users?: Array<Record<string, unknown>> }> }).groups ?? [];
+    const maintenance = groups.find((g) => g.id === "maintenance");
+    if (!maintenance) {
+      return { kind: "error", message: "La web externa no devolvió el grupo Mantenimiento." };
+    }
+    const users = (maintenance.users ?? [])
+      .map((u) => ({
+        username: String(u.username ?? ""),
+        displayName: String(u.displayName ?? u.username ?? ""),
+        cargo: String(u.cargo ?? ""),
+      }))
+      .filter((u) => u.username)
+      .sort((a, b) => a.displayName.localeCompare(b.displayName, "es"));
+    return { kind: "ok", users };
+  } catch (err) {
+    return { kind: "error", message: err instanceof Error ? err.message : String(err) };
+  }
+}
+
+/** PATCH /api/reports/<id>/assign — contrato de la web (9.30: solo PATCH; GET/POST/PUT → 405). */
+export async function pushAssign(opts: {
+  cookie: string;
+  reportId: string;
+  assignedTo: string[];
+}): Promise<PushOutcome> {
+  try {
+    const resp = await fetch(`${PB_BASE}/api/reports/${opts.reportId}/assign`, {
+      method: "PATCH",
+      headers: { Cookie: `pb_session=${opts.cookie}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ assignedTo: opts.assignedTo }),
+      redirect: "manual",
+    });
+    const text = await resp.text().catch(() => "");
+    if (resp.status === 404) {
+      return { kind: "not_found", message: text.slice(0, 200) || "Solicitud no encontrada." };
+    }
+    if (isLoginRedirect(resp, text)) return { kind: "html" };
+    if (!resp.ok) {
+      return { kind: "error", message: `HTTP ${resp.status}: ${text.slice(0, 200)}` };
+    }
+    try {
+      return { kind: "ok", body: JSON.parse(text) };
+    } catch {
+      return { kind: "ok", body: text };
+    }
+  } catch (err) {
+    return { kind: "error", message: err instanceof Error ? err.message : String(err) };
+  }
+}
+
+/** Lista de asignables con la identidad del usuario + re-login 1 vez (AF9.14). */
+export async function listAssignableUsersForUser(userId: string | null): Promise<PbUsersOutcome> {
+  try {
+    let sess = await getSessionForUser(userId);
+    let list = await fetchAssignableUsers(sess.cookie);
+    if (list.kind === "html") {
+      sess = await getSessionForUser(userId, true);
+      list = await fetchAssignableUsers(sess.cookie);
+    }
+    return list;
+  } catch (err) {
+    return { kind: "error", message: err instanceof Error ? err.message : String(err) };
+  }
+}
+
+export type AssignPush = {
+  ok: boolean;
+  status: "ok" | "failed";
+  notFound: boolean;
+  via?: "user" | "scraper";
+  pbUsername?: string;
+  /** Payload {report:{…assignedTo,assignedAt,assignedBy}} de la web. */
+  body: unknown;
+  message: string | null;
+};
+
+/**
+ * Push de la asignación con la credencial del usuario, RE-LOGIN único si
+ * la web devuelve HTML de login (mismo patrón AF9.2 que
+ * pushResolveForUser) y mapeo de resultados (404 = permanente). Nunca
+ * lanza: cualquier fallo vuelve ok=false para el toast de error (9.30).
+ */
+export async function pushAssignForUser(o: {
+  userId: string | null;
+  reportId: string;
+  assignedTo: string[];
+}): Promise<AssignPush> {
+  const args = { reportId: o.reportId, assignedTo: o.assignedTo };
+  try {
+    let sess = await getSessionForUser(o.userId);
+    let push = await pushAssign({ cookie: sess.cookie, ...args });
+    if (push.kind === "html") {
+      sess = await getSessionForUser(o.userId, true);
+      push = await pushAssign({ cookie: sess.cookie, ...args });
+    }
+    const base = { via: sess.via, pbUsername: sess.pbUsername };
+    if (push.kind === "ok") {
+      return { ok: true, status: "ok", notFound: false, body: push.body, message: null, ...base };
+    }
+    if (push.kind === "not_found") {
+      return { ok: false, status: "failed", notFound: true, body: null, message: `[404] ${push.message}`, ...base };
+    }
+    if (push.kind === "html") {
+      return {
+        ok: false, status: "failed", notFound: false, body: null,
+        message: "La web externa devolvió la página de login (sesión rechazada).",
+        ...base,
+      };
+    }
+    return { ok: false, status: "failed", notFound: false, body: null, message: push.message, ...base };
+  } catch (err) {
+    return {
+      ok: false, status: "failed", notFound: false, body: null,
+      message: err instanceof Error ? err.message : String(err),
+    };
+  }
+}

@@ -409,6 +409,45 @@ export async function resolveReport(input: {
   return data
 }
 
+// ============ F9.10 — Asignación a Mantenimiento (decisión 9.30) ============
+
+export type AssignableUser = { username: string; displayName: string; cargo: string }
+
+export type AssignResult = {
+  ok: boolean
+  report?: Record<string, unknown> | null
+  message?: string
+}
+
+/** Usuarios del grupo Mantenimiento vía report-assign (lista de la web). */
+export async function fetchAssignableUsers(): Promise<AssignableUser[]> {
+  const data = await getJson<{ users?: AssignableUser[] } | AssignableUser[]>(
+    '/functions/v1/report-assign?action=list',
+    'No se pudo cargar la lista de usuarios.',
+  )
+  return Array.isArray(data) ? data : (data.users ?? [])
+}
+
+/**
+ * Asigna el reporte a un usuario de la web (push — el CMMS no persiste
+ * nada: assignedTo/At/By vuelven en raw con el siguiente sync).
+ */
+export async function assignReport(input: {
+  reportId: string
+  username: string
+}): Promise<AssignResult> {
+  const response = await apiFetch('/functions/v1/report-assign', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ reportId: input.reportId, assignedTo: [input.username] }),
+  })
+  const data = (await response.json().catch(() => null)) as AssignResult | null
+  if (!response.ok || !data?.ok) {
+    return { ok: false, message: data?.message ?? 'No se pudo asignar el reporte.' }
+  }
+  return data
+}
+
 // ============ S9.1 — Cuentas externas (V9.6 — decisión 9.18) ============
 
 export type ExternalAccount = {

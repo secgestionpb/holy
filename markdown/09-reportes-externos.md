@@ -269,6 +269,18 @@
         /api/reports/&lt;id&gt;/resolve (multipart resolved=true,
         notes, image) → UPDATE scraped_reports (resolved_source='cmms',
         resolved_by_cmms, cmms_evidence_path, resolve_push_status).</push>
+      <assign>Asignación a Mantenimiento (decisión 9.30 — F9.10): dentro
+        del modal Atender (M9.5), bloque "Asignar a" = select de usuarios
+        del grupo "Mantenimiento" + botón "Asignar" (solo roles
+        administrador | mantenimiento) → POST
+        /functions/v1/report-assign (JWT) → proxy en la web: GET
+        /api/users/assignable ({groups:[{id,label,users:[{username,
+        displayName,cargo}]}]}) y PATCH /api/reports/&lt;id&gt;/assign con
+        {"assignedTo":["&lt;username&gt;"]} → 200 {report:{…,assignedTo,
+        assignedAt,assignedBy}}. Cookie pb_session con la identidad del
+        usuario (fallback scraper). La asignación vive SOLO en la web
+        externa (sin escritura en el CMMS); el indicador "Asignado a: X"
+        de M9.5 se lee de raw.assignedTo (ingesta del sync).</assign>
       <cuentas>V9.6 "Cuentas externas": alta/baja por Administrador de
         pb_username + pb_password por usuario CMMS (contraseña cifrada,
         jamás expuesta al front); sesiones pb_session solo service
@@ -288,6 +300,15 @@
       tarjetas striped (admin + mantenimiento + técnico) con acción
       Atender/Resolve (M9.5/M9.6) y, en V9.6, la sección "Cuentas
       externas" para el mapeo usuario → cuenta de la web.</change>
+    <change>Asignación (2026-12 — decisión 9.30): el modal Atender
+      (M9.5) de /app/reportes-app gana el bloque "Asignar a" — select de
+      los usuarios del grupo Mantenimiento (lista vía
+      /api/users/assignable) + botón "Asignar" — visible SOLO para
+      administrador y mantenimiento; tras asignar, toast + indicador
+      "Asignado a: X · fecha" en el mismo modal. La asignación se
+      registra únicamente en la web externa (nueva Edge Function
+      report-assign como proxy); el CMMS no agrega tablas ni
+      columnas.</change>
     <change>El KPI "OTs por origen" de M7 ya soporta
       origin='external_app' (el "futuro" de la spec queda
       materializado).</change>
@@ -310,8 +331,9 @@
     <deploy>migración m9.2 (tablas external_accounts/external_sessions +
       columnas de resolución en scraped_reports + RLS + cron 60 s) ·
       supabase functions deploy report-sync report-export report-email
-      report-resolve report-accounts · script de usuario sistema · build
-      de apps/web (sin proyecto Vercel propio).</deploy>
+      report-resolve report-accounts report-assign · script de usuario
+      sistema · build de apps/web (sin proyecto Vercel
+      propio).</deploy>
   </config_and_scheduling>
 
   <acceptance>
@@ -345,6 +367,17 @@
       con evidencia en ot_evidencias, y la tarjeta SALE de la bandeja;
       la siguiente corrida de sync (60 s) NO revierte la
       resolución.</case>
+    <case>Asignación: en /app/reportes-app, Atender → M9.5 muestra el
+      bloque "Asignar a" para admin y mantenimiento (select con los
+      usuarios del grupo Mantenimiento — displayName + cargo — y botón
+      "Asignar" deshabilitado hasta elegir); el técnico NO ve el bloque
+      y si llama report-assign recibe 403. Asignar → toast "Reporte
+      asignado a X" + indicador "Asignado a: X · fecha" en el modal (que
+      queda abierto), la web externa refleja assignedTo/assignedAt/
+      assignedBy con X-Pb-User del usuario real, y NO hay escritura
+      alguna en el CMMS; tras el sync de 60 s el indicador sigue igual
+      (raw.assignedTo). Lista caída → select deshabilitado con aviso sin
+      bloquear Resolve; reporte ya resuelto → 409.</case>
     <case>Credenciales: sin cuenta en external_accounts o password mala →
       fallback a la cuenta del scraper con resolved_via='scraper_fallback'
       (la resolución NO falla); sesión pb_session del usuario caducada →
@@ -369,10 +402,11 @@
       (decisión 9.2) — ampliable si el usuario lo pide.</item>
     <item>Export automático a damage_reports (decisión 9.5 — hoy es
       manual, a elección del usuario).</item>
-    <item>Desarrollar/modificar la web externa: se usa el endpoint
-      existente /api/reports/&lt;id&gt;/resolve; no se le agregan
-      endpoints nuevos (decisión 9.17). La lectura sigue siendo el
-      GET /api/reports.</item>
+    <item>Desarrollar/modificar la web externa: solo se usan endpoints
+      que YA expone — GET /api/reports (lectura), POST
+      /api/reports/&lt;id&gt;/resolve (9.17), GET /api/users/assignable y
+      PATCH /api/reports/&lt;id&gt;/assign (9.30); no se le agregan
+      endpoints nuevos.</item>
     <item>Descarga de las fotos ORIGINALES de la web a Storage propio
       (se muestran por URL de la web externa — solo la evidencia de
       RESOLUCIÓN subida desde el CMMS va a ot_evidencias, decisión

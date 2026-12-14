@@ -1,7 +1,7 @@
 # external_sessions
 
 > Módulo 9 — Sesión `pb_session` de la web externa POR USUARIO (decisión 9.18). Patrón idéntico a [scraper_state](scraper_state.md) pero con PK por usuario: login bajo demanda con las credenciales de [external_accounts](external_accounts.md) y re-login automático al caducar. SECRETO: solo service role.
-> Flujos: F9.8 (paso 3), F9.9 / Vista: S9.1 (last_login_at) — [09-reportes-externos-flujos.md](../09-reportes-externos-flujos.md)
+> Flujos: F9.8 (paso 3), F9.9, F9.10 (asignación) / Vista: S9.1 (last_login_at) — [09-reportes-externos-flujos.md](../09-reportes-externos-flujos.md)
 
 ```sql
 CREATE TABLE external_sessions (

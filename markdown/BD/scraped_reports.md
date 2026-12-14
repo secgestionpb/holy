@@ -1,7 +1,7 @@
 # scraped_reports
 
 > Módulo 9 — Staging de los reportes scrapeados de la web externa (decisión 9.1–9.2). PK = UUID del reporte en la web (dedup natural). Sin export automático: el export manual marca `damage_exported_at` (decisión 9.5). Iteración 2: columnas de RESOLUCIÓN DESDE EL CMMS (9.17–9.21).
-> Flujos: F9.1 (upsert), F9.2 (cola del LLM), F9.3 (export), F9.7 (explorador), F9.8/F9.9 (resolve + reintento) / Vistas: V9.1–V9.4, V9.7 — [09-reportes-externos-flujos.md](../09-reportes-externos-flujos.md)
+> Flujos: F9.1 (upsert), F9.2 (cola del LLM), F9.3 (export), F9.7 (explorador), F9.8/F9.9 (resolve + reintento), F9.10 (asignación — solo re-validación, sin escritura) / Vistas: V9.1–V9.4, V9.7 — [09-reportes-externos-flujos.md](../09-reportes-externos-flujos.md)
 
 ```sql
 CREATE TABLE scraped_reports (
@@ -87,6 +87,7 @@ CREATE INDEX idx_sr_push_retry
 - **Resolución desde el CMMS (9.17)**: `report-resolve` escribe `resolved/resolved_at/resolved_source='cmms'/resolved_by (pb_username usado)/resolved_by_cmms/resolution_notes/cmms_evidence_path/resolve_push_status/resolved_via`; el push a la web puede fallar sin perder la resolución local (9.28) — F9.9 reintenta hasta `'ok'`.
 - **`resolve_push_status`**: `'ok'` = la web externa confirmó el cierre; `'pending'/'failed'` = en cola de reintento (índice `idx_sr_push_retry`); `resolve_push_error` guarda el motivo legible. Un 404 de la web (reporte borrado allá) queda `'failed'` con motivo para revisión manual (no buclea).
 - **`resolved_via='scraper_fallback'`**: marca que el cierre se hizo con la cuenta del scraper porque la del usuario faltaba/falló (9.18) — dato de diagnóstico para S9.1, no afecta el estado.
+- **Asignación a Mantenimiento (9.30)**: el CMMS NO guarda la asignación en ninguna columna — F9.10 solo re-valida el reporte (`resolved = false`) y hace el push a `PATCH /api/reports/<id>/assign`; el estado (`assignedTo/At/By`) llega en `raw` con el sync de 60 s y M9.5 lo muestra como indicador.
 - **Export**: `damage_exported_at` + `damage_report_id` son el candado de dedup del export (junto con la validación server-side y `NOT EXISTS external_ref` en F9.3) — jamás se re-exporta un reporte.
 - **`raw` conserva lo no modelado** (`attempts[]`, `notified*`, `assignedTo/At/By`, fotos de resolución) — el detalle M9.4 lo lee de ahí.
 - **Borrado físico prohibido**: solo service role inserta/actualiza; nadie borra (el histórico es la base de estadísticas y explorador).

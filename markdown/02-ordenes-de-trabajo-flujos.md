@@ -145,7 +145,9 @@ Decisiones de rol y UI resueltas en esta sesión: **cancelación solo Mantenimie
       renders (lint purity).</note>
     <note key="simplificaciones">Simplificaciones acordadas: "vencida" se
       evalúa sin margen de gracia (M3 añade gracia por tipo de plan); el
-      filtro de ubicación es igualdad plana (no por subárbol); el filtro de
+      filtro de ubicación es igualdad plana (no por subárbol) y aplica a la
+      ubicación EFECTIVA de la OT (COALESCE de la del activo con la propia —
+      Decisión de sesión 2026-12-15); el filtro de
       fecha por defecto es "Últimos 30 días" en todas las pestañas; checklist
       solo como nota en General (UI de checklist llega con M3);
       work_orders.plan_id queda sin FK hasta que M3 cree la tabla de planes;
@@ -246,7 +248,10 @@ Decisiones de rol y UI resueltas en esta sesión: **cancelación solo Mantenimie
             historial de reasignaciones) — filtro equivalente en
             filtros.</badge>
           <badge name="multi_ot">El activo de la fila tiene más de una OT
-            abierta (mismo indicador que V1.1 del Módulo 1).</badge>
+            abierta (mismo indicador que V1.1 del Módulo 1). En OTs sin
+            activo, el mismo indicador aplica por UBICACIÓN (más de una OT
+            abierta en la misma ubicación — Decisión de sesión
+            2026-12-15).</badge>
           <badge name="vencida">Preventiva fuera de margen de gracia
             (scheduled_at + margen &lt; hoy).</badge>
         </badges>
@@ -285,8 +290,9 @@ Decisiones de rol y UI resueltas en esta sesión: **cancelación solo Mantenimie
           prellenado, botón "volver" regresa a la ficha.</item>
         <item>V2.4 → "Convertir a OT" — hereda activo/componente y
           descripción. Si el reporte trajo activo, el selector va en solo
-          lectura; si solo trae localización, el técnico elige el activo en
-          V2.2. Link al origen.</item>
+          lectura; si solo trae localización, el técnico elige el activo O
+          la ubicación en V2.2 (OT sin activo sólo con ubicación —
+          Decisión de sesión 2026-12-15). Link al origen.</item>
         <item>V2.3 → "Editar" (solo campos editables según estado: todos
           antes de Completada; restringidos después).</item>
       </entry_points>
@@ -297,23 +303,32 @@ Decisiones de rol y UI resueltas en esta sesión: **cancelación solo Mantenimie
           <field>N° de referencia externo (futuro, editable si origen =
             App externa)</field>
         </section>
-        <section name="Activo y problema">
+        <section name="Activo o ubicación y problema">
+          <field>toggle "La OT aplica a": Un activo (la ubicación se hereda
+            del activo) | Una ubicación (OT sin activo) — XOR, exactamente
+            uno de los dos (Decisión de sesión 2026-12-15). Deshabilitado al
+            editar una OT ya creada (la fuente de verdad no cambia)</field>
           <field>activo o componente (COMBOBOX con buscador — con muchos
             activos el desplegable es impracticable; el combobox filtra en
             vivo por código, nombre o ubicación y anida el componente tras
             elegir el activo. Componente reutilizable
             components/asset-combobox.tsx). Ubicación se HEREDA del activo
             (solo lectura, mostrada como ruta).</field>
+          <field>ubicación (select del árbol de ubicaciones M1) — sólo en
+            modo ubicación; OBLIGATORIA sin activo. En conversión de reporte
+            sin activo se muestra el texto «localización» del reporte como
+            referencia para elegir la exacta</field>
           <field>tipo de OT: Correctiva | Preventiva | Inspección (default:
             Correctiva; Preventiva solo seleccionable vía motor M3 o
-            edición por Mantenimiento)</field>
+            edición por Mantenimiento). Deshabilitado en modo ubicación —
+            sin activo sólo hay correctivas (sin plan M3 ni inspección)</field>
           <field>prioridad: Urgente | Normal | Baja — select MANUAL (no se
             calcula; texto de ayuda recordando que es decisión del
             usuario)</field>
           <field>descripción del problema (obligatoria)</field>
           <field>¿Afecta disponibilidad de venta? Sí | No (default No) —
             nota informativa: sin integración PMS, solo dispara correo
-            Evento 1</field>
+            Evento 1 (también permitido en OTs sin activo)</field>
         </section>
         <section name="Ejecución">
           <field>ejecutada por: Personal interno | Contratista externo
@@ -350,7 +365,9 @@ Decisiones de rol y UI resueltas en esta sesión: **cancelación solo Mantenimie
         push de asignación (deep-link a la PWA).</entry_points>
       <header>número "OT-####" | tipo | prioridad (badge) | estado (badge
         con el ciclo de vida completo) | activo/componente (link a ficha
-        V1.3) | ubicación (ruta) | técnicos asignados (avatares) | origen
+        V1.3, o texto "Sin activo" si la OT es sólo por ubicación) |
+        ubicación (ruta — la heredada del activo o la propia de la OT) |
+        técnicos asignados (avatares) | origen
         (si = Reporte de daño → link "Origen: Reporte de Daño #N") | flag
         "Reasignada" | botones de transición de estado según rol:</header>
       <state_actions>
@@ -394,7 +411,8 @@ Decisiones de rol y UI resueltas en esta sesión: **cancelación solo Mantenimie
               observación por ítem". Para correctivas: bloque con nota "sin
               checklist".</item>
             <item>Botón "Ver repuestos probables" (sugerencias de Módulo 4
-              vía item_asset_links).</item>
+              vía item_asset_links) — sólo en OTs CON activo (sin activo no
+              hay árbol M1 del qué derivar; se oculta la sección).</item>
           </content>
         </tab>
         <tab name="Repuestos consumidos">
@@ -560,7 +578,10 @@ Decisiones de rol y UI resueltas en esta sesión: **cancelación solo Mantenimie
           documento) → al confirmar se crea la garantía con origen = esta OT
           (F1.5 del Módulo 1). Si = No → se cierra sin garantía; la
           respuesta queda en work_orders.generates_warranty + auditoría.
-          (Regla de sesión: una correctiva NO siempre tiene garantía.)</field>
+          (Regla de sesión: una correctiva NO siempre tiene garantía.) En
+          OTs SIN activo el campo NO se muestra: warranties exige activo, la
+          OT se cierra siempre con No (Decisión de sesión 2026-12-15 y el
+          RPC lo rechaza explícitamente).</field>
         <field>¿Afectó disponibilidad de venta? Sí | No (default = valor de
           la OT; si es Sí → confirma envío del Evento 1)</field>
         <field>checklist completado (solo preventivas: requisito de
@@ -625,7 +646,9 @@ Decisiones de rol y UI resueltas en esta sesión: **cancelación solo Mantenimie
             <step>1. "Convertir a OT" abre V2.2 con herencia + link al
               reporte. Si el reporte trae activo, el selector va en solo
               lectura; si solo trae localización (alta interna actual), el
-              técnico ELIGE el activo en V2.2. El RPC m2_create_wo solo
+              técnico ELIGE el activo O la ubicación en V2.2 (sin activo la
+              OT queda sólo con su ubicación, sólo correctiva — Decisión de
+              sesión 2026-12-15). El RPC m2_create_wo solo
               exige coincidencia activo↔reporte cuando el reporte tiene
               activo. Descripción y localización se muestran como contexto;
               el reporte marca "Convertido a OT" al confirmar.</step>
@@ -652,8 +675,10 @@ Decisiones de rol y UI resueltas en esta sesión: **cancelación solo Mantenimie
       <trigger>Mantenimiento → V2.1 → "Nueva OT" (o desde ficha V1.3 →
         "Abrir OT").</trigger>
       <steps>
-        <step>1. V2.2 a pantalla completa; selector de activo/componente
-          (prellenado si vino de la ficha o de un filtro de ubicación);
+        <step>1. V2.2 a pantalla completa; destino de la OT: activo o
+          componente (prellenado si vino de la ficha o de un filtro de
+          ubicación) — o, en modo ubicación, el árbol de ubicaciones (XOR:
+          exactamente uno de los dos — Decisión de sesión 2026-12-15);
           ubicación heredada en solo lectura.</step>
         <step>2. Completa secciones (problema + ejecución); asignación de
           técnicos OPCIONAL (una OT sin técnicos es válida — caso
@@ -748,7 +773,9 @@ Decisiones de rol y UI resueltas en esta sesión: **cancelación solo Mantenimie
           la Edge Function de cierre crea el registro con origen = esta OT
           (F1.5 del Módulo 1 — solo en este caso). Si No → se cierra sin
           garantía (regla de sesión: la correctiva no siempre la
-          tiene).</step>
+          tiene). En OTs SIN activo la pregunta NO aparece: warranties
+          exige activo y la OT se cierra siempre sin garantía (Decisión de
+          sesión 2026-12-15).</step>
         <step>3. Si afectó la disponibilidad → EVENTO 1 (correo inmediato)
           o reenvío si cambió la respuesta.</step>
         <step>4. Transición → Cerrada + closed_at/closed_by; auditoría

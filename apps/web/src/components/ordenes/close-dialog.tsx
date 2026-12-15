@@ -67,6 +67,10 @@ export function CloseDialog({
   const [localError, setLocalError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
 
+  // OTs sin activo (sólo ubicación): nunca generan garantía — se oculta la
+  // pregunta V1.5 y warrantyAnswer queda en 'no' (Decisión 2026-12-15)
+  const hasAsset = Boolean(wo.asset_id)
+
   async function submit() {
     setServerError(null)
     setLocalError(null)
@@ -143,8 +147,9 @@ export function CloseDialog({
         <DialogHeader>
           <DialogTitle>Cierre de OT — {wo.wo_number}</DialogTitle>
           <DialogDescription>
-            Cierre formal (F2.6 / M2.1). Diagnóstico y solución obligatorios; la pregunta de
-            garantía Sí/No también es obligatoria (default No).
+            {hasAsset
+              ? 'Cierre formal (F2.6 / M2.1). Diagnóstico y solución obligatorios; la pregunta de garantía Sí/No también es obligatoria (default No).'
+              : 'Cierre formal (F2.6 / M2.1). Diagnóstico y solución obligatorios. Esta OT no tiene activo: se cierra sin garantía.'}
           </DialogDescription>
         </DialogHeader>
 
@@ -261,25 +266,32 @@ export function CloseDialog({
             )}
           </div>
 
-          <div className="space-y-2">
-            <Label>¿Genera o extiende garantía? (obligatorio)</Label>
-            <Select
-              value={warrantyAnswer}
-              onValueChange={(value) => setWarrantyAnswer(value as 'si' | 'no')}
-            >
-              <SelectTrigger className="w-full" aria-label="Genera garantía">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="no">No — cerrar sin garantía</SelectItem>
-                <SelectItem value="si">Sí — crear/editar garantía (origen = esta OT)</SelectItem>
-              </SelectContent>
-            </Select>
-            <p className="text-[12.5px] text-muted-foreground">
-              Una OT correctiva no siempre tiene garantía: la respuesta queda en la OT y en la
-              auditoría.
+          {hasAsset ? (
+            <div className="space-y-2">
+              <Label>¿Genera o extiende garantía? (obligatorio)</Label>
+              <Select
+                value={warrantyAnswer}
+                onValueChange={(value) => setWarrantyAnswer(value as 'si' | 'no')}
+              >
+                <SelectTrigger className="w-full" aria-label="Genera garantía">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="no">No — cerrar sin garantía</SelectItem>
+                  <SelectItem value="si">Sí — crear/editar garantía (origen = esta OT)</SelectItem>
+                </SelectContent>
+              </Select>
+              <p className="text-[12.5px] text-muted-foreground">
+                Una OT correctiva no siempre tiene garantía: la respuesta queda en la OT y en la
+                auditoría.
+              </p>
+            </div>
+          ) : (
+            <p className="rounded-md border border-border bg-muted/40 px-3.5 py-2.5 text-[13px] text-muted-foreground">
+              Sin activo no hay garantía que generar (warranties requiere activo): esta OT se cierra
+              sin garantía.
             </p>
-          </div>
+          )}
 
           {warrantyAnswer === 'si' && (
             <div className="space-y-4 rounded-md border border-border p-4">

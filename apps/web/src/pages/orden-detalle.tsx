@@ -467,12 +467,16 @@ export default function OrdenDetalle() {
               {wo.reassigned && <Badge variant="outline">re-asignada</Badge>}
             </h1>
             <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[14px] text-muted-foreground">
-              <Link
-                className="text-foreground underline-offset-2 hover:underline"
-                to={`/app/activos/${wo.asset_id}`}
-              >
-                {wo.asset_code ? `${wo.asset_code} — ${wo.asset_name}` : 'Activo'}
-              </Link>
+              {wo.asset_id ? (
+                <Link
+                  className="text-foreground underline-offset-2 hover:underline"
+                  to={`/app/activos/${wo.asset_id}`}
+                >
+                  {wo.asset_code ? `${wo.asset_code} — ${wo.asset_name}` : 'Activo'}
+                </Link>
+              ) : (
+                <span className="text-foreground">Sin activo</span>
+              )}
               {wo.component_name && <span>· {wo.component_name}</span>}
               <span>· {wo.location_path ?? '—'}</span>
               <span>· {wo.tech_names ?? 'Sin técnicos asignados'}</span>
@@ -769,16 +773,18 @@ export default function OrdenDetalle() {
               </p>
             </section>
 
-            <section className="rounded-lg border border-border p-5">
-              <h2 className="text-[15px] font-semibold">Repuestos probables</h2>
-              <p className="mt-1 text-[13.5px] text-muted-foreground">
-                Ítems vinculados al activo o a su categoría (M4): úsalos como referencia antes de
-                consumir.
-              </p>
-              <Button variant="outline" size="sm" className="mt-4" onClick={() => setProbablesOpen(true)}>
-                Ver repuestos probables
-              </Button>
-            </section>
+            {wo.asset_id && (
+              <section className="rounded-lg border border-border p-5">
+                <h2 className="text-[15px] font-semibold">Repuestos probables</h2>
+                <p className="mt-1 text-[13.5px] text-muted-foreground">
+                  Ítems vinculados al activo o a su categoría (M4): úsalos como referencia antes de
+                  consumir.
+                </p>
+                <Button variant="outline" size="sm" className="mt-4" onClick={() => setProbablesOpen(true)}>
+                  Ver repuestos probables
+                </Button>
+              </section>
+            )}
           </TabsContent>
 
           <TabsContent value="repuestos" className="mt-6">

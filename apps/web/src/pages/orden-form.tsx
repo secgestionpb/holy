@@ -19,7 +19,10 @@ import {
 import { AssetCombobox } from '@/components/asset-combobox'
 import {
   fetchAssets,
+  fetchLocations,
+  locationOptions,
   type AssetRow,
+  type LocationRow,
 } from '@/lib/m1'
 import {
   createWo,
@@ -44,7 +47,8 @@ import {
 
 const schema = z
   .object({
-    asset_id: z.string().min(1, 'Selecciona el activo o componente.'),
+    asset_id: z.string(),
+    location_id: z.string(),
     component_id: z.string(),
     wo_type: z.enum(['corrective', 'preventive', 'inspection']),
     priority: z.enum(['urgent', 'normal', 'low']),
@@ -67,6 +71,26 @@ const schema = z
         message: 'El proveedor es obligatorio cuando la ejecución es externa.',
       })
     }
+    // XOR (Decisión de sesión 2026-12-15): exactamente una fuente de verdad —
+    // con activo la ubicación se hereda; sin activo la ubicación es la de la OT
+    const hasAsset = Boolean(values.asset_id)
+    const hasLocation = Boolean(values.location_id)
+    if (hasAsset === hasLocation) {
+      ctx.addIssue({
+        code: 'custom',
+        path: hasAsset ? ['location_id'] : ['asset_id'],
+        message: hasAsset
+          ? 'La OT no puede tener activo y ubicación propia a la vez.'
+          : 'Selecciona el activo o la ubicación (exactamente uno de los dos).',
+      })
+    }
+    if (!hasAsset && values.wo_type !== 'corrective') {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['wo_type'],
+        message: 'Sin activo sólo se permiten OTs correctivas.',
+      })
+    }
   })
 
 type FormValues = z.infer<typeof schema>
@@ -85,6 +109,9 @@ export default function OrdenForm() {
   const [providers, setProviders] = useState<ProviderLite[]>([])
   const [wo, setWo] = useState<WoRow | null>(null)
   const [report, setReport] = useState<DamageRow | null>(null)
+  const [locations, setLocations] = useState<LocationRow[]>([])
+  // 'asset' | 'location': modo de destino de la OT (Decisión 2026-12-15, XOR)
+  const [targetKind, setTargetKind] = useState<'asset' | 'location'>('asset')
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [serverError, setServerError] = useState<string | null>(null)
@@ -103,6 +130,7 @@ export default function OrdenForm() {
     resolver: zodResolver(schema),
     defaultValues: {
       asset_id: '',
+      location_id: '',
       component_id: '',
       wo_type: 'corrective',
       priority: 'normal',
@@ -117,6 +145,7 @@ export default function OrdenForm() {
   })
 
   const assetId = useWatch({ control, name: 'asset_id' })
+  const locationId = useWatch({ control, name: 'location_id' })
   const componentId = useWatch({ control, name: 'component_id' })
   const woTypeValue = useWatch({ control, name: 'wo_type' })
   const priorityValue = useWatch({ control, name: 'priority' })
@@ -129,21 +158,26 @@ export default function OrdenForm() {
     let alive = true
     Promise.all([
       fetchAssets(),
+      fetchLocations(),
       fetchTechnicians(),
       fetchProvidersLite(),
       id ? fetchWorkOrder(id) : Promise.resolve(null),
       reportId ? fetchDamageReport(reportId) : Promise.resolve(null),
     ])
-      .then(([assetRows, techRows, providerRows, woRow, reportRow]) => {
+      .then(([assetRows, locationRows, techRows, providerRows, woRow, reportRow]) => {
         if (!alive) return
         setAssets(assetRows)
+        setLocations(locationRows)
         setTechnicians(techRows)
         setProviders(providerRows)
         setWo(woRow)
         setReport(reportRow)
         if (woRow) {
+          // XOR: con activo → sin ubicación propia; sin activo → su ubicación
+          setTargetKind(woRow.asset_id ? 'asset' : 'location')
           reset({
-            asset_id: woRow.asset_id,
+            asset_id: woRow.asset_id ?? '',
+            location_id: woRow.asset_id ? '' : (woRow.location_id ?? ''),
             component_id: woRow.component_id ?? '',
             wo_type: woRow.wo_type,
             priority: woRow.priority,
@@ -158,6 +192,8 @@ export default function OrdenForm() {
             technicians: [],
           })
         } else if (reportRow) {
+          // Reporte sin activo → la ubicación se elige en este formulario
+          setTargetKind(reportRow.asset_id ? 'asset' : 'location')
           reset((current) => ({
             ...current,
             asset_id: reportRow.asset_id ?? '',
@@ -189,10 +225,24 @@ export default function OrdenForm() {
     () => assets.filter((asset) => asset.parent_id && asset.parent_id === assetId),
     [assets, assetId],
   )
+  const locationChoices = useMemo(() => locationOptions(locations), [locations])
 
   function goBack() {
     if (fromParam) navigate(fromParam)
     else navigate(isEdit && id ? `/app/ordenes/${id}` : '/app/ordenes')
+  }
+
+  // Cambia el destino de la OT (activo ↔ ubicación) y limpia el campo opuesto
+  // para mantener la regla XOR
+  function changeTarget(kind: 'asset' | 'location') {
+    setTargetKind(kind)
+    if (kind === 'location') {
+      setValue('asset_id', '', { shouldDirty: true })
+      setValue('component_id', '', { shouldDirty: true })
+      setValue('wo_type', 'corrective', { shouldDirty: true })
+    } else {
+      setValue('location_id', '', { shouldDirty: true })
+    }
   }
 
   async function onSubmit(values: FormValues) {
@@ -214,6 +264,8 @@ export default function OrdenForm() {
             ? Number(values.external_cost)
             : null,
         scheduled_at: values.scheduled_at ? new Date(values.scheduled_at).toISOString() : null,
+        // Sólo las OTs sin activo llevan ubicación propia (XOR)
+        ...(wo.asset_id ? {} : { location_id: values.location_id || null }),
       })
       if (!result.ok) {
         setServerError(result.message)
@@ -225,7 +277,8 @@ export default function OrdenForm() {
     }
 
     const result = await createWo({
-      asset_id: values.asset_id,
+      asset_id: values.asset_id || null,
+      location_id: values.asset_id ? null : values.location_id || null,
       component_id: values.component_id || null,
       description: values.description,
       wo_type: values.wo_type,
@@ -310,8 +363,8 @@ export default function OrdenForm() {
             {conversion
               ? conversionLocked
                 ? 'Conversión desde Reporte de Daño: el activo, componente y descripción vienen del reporte (solo lectura).'
-                : 'Conversión desde Reporte de Daño: la descripción viene del reporte. Selecciona el activo afectado.'
-              : 'Secciones: origen · activo y problema · ejecución. La asignación de técnicos es opcional.'}
+                : 'Conversión desde Reporte de Daño: la descripción viene del reporte. Selecciona el activo afectado o, si no aplica a uno, la ubicación.'
+              : 'Secciones: origen · activo o ubicación y problema · ejecución. La asignación de técnicos es opcional.'}
           </p>
         </div>
 
@@ -354,79 +407,139 @@ export default function OrdenForm() {
           </section>
 
           <section className="space-y-4 rounded-lg border border-border bg-card p-5">
-            <h2 className="text-[15px] font-semibold">Activo y problema</h2>
+            <h2 className="text-[15px] font-semibold">Activo o ubicación y problema</h2>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <div className="space-y-2">
-                <Label htmlFor="wo-asset">Activo o componente</Label>
-                {conversionLocked && report ? (
-                  <Input
-                    id="wo-asset"
-                    readOnly
-                    className="bg-muted"
-                    value={
-                      componentId
-                        ? (() => {
-                            const comp = assets.find((a) => a.id === componentId)
-                            return comp
-                              ? `${selectedAsset?.code} — ${selectedAsset?.name} · ${comp.code} — ${comp.name}`
-                              : `${selectedAsset?.code} — ${selectedAsset?.name}`
-                          })()
-                        : `${selectedAsset?.code ?? ''} — ${selectedAsset?.name ?? ''}`
-                    }
-                  />
-                ) : (
-                  <AssetCombobox
-                    id="wo-asset"
-                    assets={assets}
-                    value={assetId}
-                    aria-invalid={Boolean(errors.asset_id)}
-                    onChange={(next) => {
-                      setValue('asset_id', next, { shouldDirty: true })
-                      setValue('component_id', '', { shouldDirty: true })
-                    }}
-                  />
-                )}
-                {conversionLocked && report && (
-                  <p className="text-[12.5px] text-muted-foreground">
-                    {report.location ?? report.location_path
-                      ? `Localización: ${report.location ?? report.location_path}`
-                      : 'Viene del reporte de daño.'}
-                  </p>
-                )}
-                {errors.asset_id && (
-                  <p role="alert" className="text-[13px] text-destructive">
-                    {errors.asset_id.message}
-                  </p>
-                )}
-              </div>
-
-              <div className="space-y-2">
-                <Label>Componente (opcional)</Label>
+              <div className="space-y-2 sm:col-span-2">
+                <Label>La OT aplica a</Label>
                 <Select
-                  value={componentId}
-                  disabled={conversionLocked || Boolean(isEdit) || componentOptions.length === 0}
-                  onValueChange={(value) => setValue('component_id', value, { shouldDirty: true })}
+                  value={targetKind}
+                  disabled={isEdit || conversionLocked}
+                  onValueChange={(value) => changeTarget(value as 'asset' | 'location')}
                 >
-                  <SelectTrigger className="w-full" aria-label="Componente">
-                    <SelectValue placeholder="Sin componente específico" />
+                  <SelectTrigger className="w-full" aria-label="Destino de la OT">
+                    <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    {componentOptions.map((component) => (
-                      <SelectItem key={component.id} value={component.id}>
-                        {component.code} — {component.name}
-                      </SelectItem>
-                    ))}
+                    <SelectItem value="asset">
+                      Un activo (la ubicación se hereda del activo)
+                    </SelectItem>
+                    <SelectItem value="location">
+                      Una ubicación (OT sin activo)
+                    </SelectItem>
                   </SelectContent>
                 </Select>
-                <p className="text-[12.5px] text-muted-foreground">
-                  Ubicación heredada: {selectedAsset?.location_path ?? '—'}
-                </p>
               </div>
+
+              {targetKind === 'asset' ? (
+                <div className="space-y-2">
+                  <Label htmlFor="wo-asset">Activo o componente</Label>
+                  {conversionLocked && report ? (
+                    <Input
+                      id="wo-asset"
+                      readOnly
+                      className="bg-muted"
+                      value={
+                        componentId
+                          ? (() => {
+                              const comp = assets.find((a) => a.id === componentId)
+                              return comp
+                                ? `${selectedAsset?.code} — ${selectedAsset?.name} · ${comp.code} — ${comp.name}`
+                                : `${selectedAsset?.code} — ${selectedAsset?.name}`
+                            })()
+                          : `${selectedAsset?.code ?? ''} — ${selectedAsset?.name ?? ''}`
+                      }
+                    />
+                  ) : (
+                    <AssetCombobox
+                      id="wo-asset"
+                      assets={assets}
+                      value={assetId}
+                      aria-invalid={Boolean(errors.asset_id)}
+                      onChange={(next) => {
+                        setValue('asset_id', next, { shouldDirty: true })
+                        setValue('component_id', '', { shouldDirty: true })
+                      }}
+                    />
+                  )}
+                  {conversionLocked && report && (
+                    <p className="text-[12.5px] text-muted-foreground">
+                      {report.location ?? report.location_path
+                        ? `Localización: ${report.location ?? report.location_path}`
+                        : 'Viene del reporte de daño.'}
+                    </p>
+                  )}
+                  {errors.asset_id && (
+                    <p role="alert" className="text-[13px] text-destructive">
+                      {errors.asset_id.message}
+                    </p>
+                  )}
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  <Label htmlFor="wo-location">Ubicación (obligatoria sin activo)</Label>
+                  <Select
+                    value={locationId}
+                    onValueChange={(value) => setValue('location_id', value, { shouldDirty: true })}
+                  >
+                    <SelectTrigger
+                      id="wo-location"
+                      className="w-full"
+                      aria-label="Ubicación"
+                      aria-invalid={Boolean(errors.location_id)}
+                    >
+                      <SelectValue placeholder="Selecciona la ubicación" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {locationChoices.map((loc) => (
+                        <SelectItem key={loc.id} value={loc.id}>
+                          {loc.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  {conversion && report?.location && (
+                    <p className="text-[12.5px] text-muted-foreground">
+                      El reporte indica: «{report.location}» — elige la ubicación exacta.
+                    </p>
+                  )}
+                  {errors.location_id && (
+                    <p role="alert" className="text-[13px] text-destructive">
+                      {errors.location_id.message}
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {targetKind === 'asset' && (
+                <div className="space-y-2">
+                  <Label>Componente (opcional)</Label>
+                  <Select
+                    value={componentId}
+                    disabled={conversionLocked || Boolean(isEdit) || componentOptions.length === 0}
+                    onValueChange={(value) => setValue('component_id', value, { shouldDirty: true })}
+                  >
+                    <SelectTrigger className="w-full" aria-label="Componente">
+                      <SelectValue placeholder="Sin componente específico" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {componentOptions.map((component) => (
+                        <SelectItem key={component.id} value={component.id}>
+                          {component.code} — {component.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <p className="text-[12.5px] text-muted-foreground">
+                    Ubicación heredada: {selectedAsset?.location_path ?? '—'}
+                  </p>
+                </div>
+              )}
 
               <div className="space-y-2">
                 <Label>Tipo de OT</Label>
                 <Select
                   value={woTypeValue}
+                  disabled={targetKind === 'location'}
                   onValueChange={(value) => setValue('wo_type', value as WoType, { shouldDirty: true })}
                 >
                   <SelectTrigger className="w-full" aria-label="Tipo de OT">
@@ -440,7 +553,11 @@ export default function OrdenForm() {
                     ))}
                   </SelectContent>
                 </Select>
-                <p className="text-[12.5px] text-muted-foreground"></p>
+                <p className="text-[12.5px] text-muted-foreground">
+                  {targetKind === 'location'
+                    ? 'Sin activo sólo hay correctivas: no aplica plan (M3) ni inspección.'
+                    : ''}
+                </p>
               </div>
 
               <div className="space-y-2">

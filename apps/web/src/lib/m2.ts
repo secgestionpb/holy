@@ -25,7 +25,8 @@ export type Coverage = 'parts' | 'labor' | 'both'
 export type WoRow = {
   id: string
   wo_number: string
-  asset_id: string
+  // null = OT sin activo (sólo ubicación — Decisión de sesión 2026-12-15)
+  asset_id: string | null
   component_id: string | null
   wo_type: WoType
   priority: Priority
@@ -423,7 +424,10 @@ export async function fetchPendingDamageCount(): Promise<number> {
 // ============ Escrituras de OT ============
 
 export type CreateWoInput = {
-  asset_id: string
+  // XOR (Decisión de sesión 2026-12-15): con activo → sin location_id;
+  // sin activo → location_id obligatorio
+  asset_id: string | null
+  location_id?: string | null
   description: string
   component_id?: string | null
   wo_type?: WoType
@@ -443,6 +447,7 @@ export function createWo(input: CreateWoInput): Promise<Result & { id?: string; 
     '/rest/v1/rpc/m2_create_wo',
     {
       p_asset_id: input.asset_id,
+      p_location_id: input.location_id ?? null,
       p_description: input.description,
       p_component_id: input.component_id ?? null,
       p_wo_type: input.wo_type ?? 'corrective',

@@ -57,8 +57,18 @@
 
   <fields> <!-- BD: work_orders.md -->
     <field>número de OT (autogenerado, consecutivo)</field>
-    <field>activo/componente afectado (hereda ubicación automáticamente del
-      activo, ya que el activo es instancia individual)</field>
+    <field name="activo">activo/componente afectado — OPCIONAL (Decisión de
+      sesión 2026-12-15): si existe, la ubicación se hereda automáticamente
+      del activo (instancia individual); si no existe, la OT lleva su propia
+      ubicación (campo siguiente). Exclusión mutua (XOR): exactamente uno de
+      los dos, nunca ambos.</field>
+    <field name="ubicacion_directa">ubicación de la OT — OBLIGATORIA sólo
+      cuando NO hay activo (selección del árbol de ubicaciones M1). Sin activo
+      la OT es sólo Correctiva, sin componente y sin origen preventivo; al
+      cierre se cierra SIN garantía. "Asignar OT a una ubicación" = crear una
+      OT sin activo que aplique a una ubicación (patrón espejo de
+      damage_reports.dr_asset_or_location — Decisión de sesión 2026-12-15).
+      </field>
     <field>tipo de OT (Correctiva / Preventiva / Inspección)</field>
     <field name="prioridad">
       <catalog>Urgente | Normal | Baja</catalog>
@@ -97,7 +107,9 @@
       <obligatoriedad>Obligatorio al CERRAR la OT (ver regla crítica en módulo 1,
         warranties <!-- BD: BD/warranties.md -->). Una OT correctiva SIN
         garantía se cierra con "No" — la respuesta queda en
-        work_orders.generates_warranty.</obligatoriedad>
+        work_orders.generates_warranty. Las OTs SIN activo no tienen la
+        pregunta: se cierran siempre con "No" (warranties exige activo —
+        Decisión de sesión 2026-12-15).</obligatoriedad>
     </field>
     <field name="ejecutada_por">
       <values>Personal interno | Contratista externo</values>
@@ -112,6 +124,8 @@
     Se PERMITEN múltiples OT abiertas simultáneamente sobre el mismo activo, sin
     bloqueo ni advertencia. Las vistas de listado pueden mostrar un indicador
     visual (badge/contador) cuando un activo tiene más de una OT abierta.
+    Para las OTs SIN activo, el mismo indicador aplica por ubicación (OTs
+    abiertas en la misma ubicación — Decisión de sesión 2026-12-15).
   </multiple_wo_per_asset>
 
   <reassignment_rules>
@@ -222,5 +236,17 @@
         nuevo NO genera notificación push. <!-- BD: BD/wo_comments.md --></manual_comments>
     </entry_types>
   </history_tab>
+
+  <session_decisions>
+    <decision date="2026-12-15">"Asignar OT a una ubicación" = permitir OTs
+      SIN activo, sólo con ubicación (patrón espejo de
+      damage_reports.dr_asset_or_location). Regla XOR: con activo → la
+      ubicación se hereda del activo y la columna propia queda NULL; sin
+      activo → location_id obligatorio, sólo tipo Correctiva, sin componente,
+      sin origen preventivo y cierre sin garantía (warranties.asset_id NOT
+      NULL). affects_sale SÍ se permite sin activo. La vista V2.1 expone la
+      ubicación efectiva (COALESCE activo → propia), el filtro no cambia, y
+      el KPI cost_per_location (M7) suma también esas OTs.</decision>
+  </session_decisions>
 </module>
 ```

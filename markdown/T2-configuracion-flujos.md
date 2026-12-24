@@ -54,7 +54,9 @@
       accesos directos a los catálogos administrables de otros módulos;
       cada enlace abre el catálogo EN SU MÓDULO y respeta el permiso dueño
       (ej. categorías normativas las CRUD-ea Calidad aunque el Admin llegue
-      desde T2 — T2 no hereda CRUD de catálogos ajenos).</decision>
+      desde T2 — T2 no hereda CRUD de catálogos ajenos). Excepción M1:
+      categorías de activos sí son CRUD-eables por Administrador porque el
+      permiso dueño de M1 lo incluye (V1.6).</decision>
     <decision n="T2.9">DESPACHO EN SUPABASE (implementación): el "pg_notify"
       de T2.4 se materializa con pg_net.http_post hacia la Edge Function
       `send-notifications` (el hosting no tiene listener persistente para

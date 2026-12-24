@@ -23,7 +23,7 @@ CREATE INDEX idx_categories_active ON categories(is_active) WHERE is_active;
 
 ## Reglas y notas
 
-- **CRUD: rol Mantenimiento** (decisión de sesión); Administrador solo consulta (acceso directo desde T2).
+- **CRUD: rol Mantenimiento** (desde el explorador de activos) **y rol Administrador** (desde Configuración → Catálogos, acceso directo T2.8); RLS de INSERT/UPDATE admite ambos (migración `20261224000000_t2_admin_categories_cud.sql`).
 - **Sin borrado físico**: solo `is_active = false`; los activos existentes conservan su categoría.
 - Cambiar `code_prefix` **NO recodifica** activos existentes — solo afecta futuras altas autogeneradas.
 - **Semilla de arranque: 11 ítems** — los 10 de la spec (HVAC, Eléctrico, Plomería, Contra incendios, Elevadores, Cocina, Lavandería, Piscina/Spa, Seguridad y acceso, Mobiliario técnico) + `Edificación/Infraestructura`.

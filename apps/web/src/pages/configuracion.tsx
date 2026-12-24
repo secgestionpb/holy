@@ -32,8 +32,20 @@ import {
 
 const dateFormatter = new Intl.DateTimeFormat('es-ES', { dateStyle: 'medium', timeStyle: 'short' })
 
-const CATALOG_LINKS: Array<{ label: string; module: string; to?: string }> = [
-  { label: 'Categorías de activos', module: 'M1' },
+const CATALOG_LINKS: Array<{
+  label: string
+  module: string
+  to?: string
+  hint?: string
+  state?: { from: string }
+}> = [
+  {
+    label: 'Categorías de activos',
+    module: 'M1',
+    to: '/app/activos/categorias',
+    hint: 'Crear y editar categorías (nombre, prefijo y estado).',
+    state: { from: '/app/configuracion' },
+  },
   { label: 'Categorías de ítems', module: 'M4', to: '/app/inventario?tab=items' },
   { label: 'Bodegas', module: 'M4', to: '/app/inventario?tab=warehouses' },
   { label: 'Plantillas de checklist', module: 'M3' },
@@ -376,12 +388,18 @@ export default function Configuracion() {
                     <div className="rounded-lg border border-border px-4 py-3.5">
                       <p className="text-[13.5px] font-medium">{item.label}</p>
                       <p className="mt-0.5 text-[12px] text-muted-foreground">
-                        {item.to ? 'Ir al listado (solo lectura).' : `Módulo ${item.module} — pendiente.`}
+                        {item.hint ??
+                          (item.to ? 'Ir al listado (solo lectura).' : `Módulo ${item.module} — pendiente.`)}
                       </p>
                     </div>
                   )
                   return item.to ? (
-                    <Link key={item.label} to={item.to} className="transition-colors hover:border-primary/50">
+                    <Link
+                      key={item.label}
+                      to={item.to}
+                      state={item.state}
+                      className="transition-colors hover:border-primary/50"
+                    >
                       {content}
                     </Link>
                   ) : (

@@ -91,6 +91,17 @@ function RequireMaintenance({ children }: { children: ReactNode }) {
   return children
 }
 
+/**
+ * Catálogo de categorías de activos (V1.6): Mantenimiento hace CRUD desde el
+ * explorador de activos; Administrador gestiona lo mismo desde Configuración >
+ * Catálogos (T2.8), que honra el permiso del módulo dueño (M1).
+ */
+function RequireMaintenanceOrAdmin({ children }: { children: ReactNode }) {
+  const roles = useAuth((s) => s.roles)
+  if (!isAdmin(roles) && !roles.includes('mantenimiento')) return <Navigate to="/app/activos" replace />
+  return children
+}
+
 function RequireProviderAccess({ children }: { children: ReactNode }) {
   const roles = useAuth((s) => s.roles)
   const technicianOnly = roles.length > 0 && roles.every((role) => role === 'tecnico')
@@ -160,9 +171,9 @@ export default function App() {
           <Route
             path="activos/categorias"
             element={
-              <RequireMaintenance>
+              <RequireMaintenanceOrAdmin>
                 <ActivosCategorias />
-              </RequireMaintenance>
+              </RequireMaintenanceOrAdmin>
             }
           />
           <Route path="activos/:id" element={<ActivoFicha />} />

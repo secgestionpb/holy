@@ -404,7 +404,8 @@ Decisiones de rol resueltas en esta sesión: **CRUD de Categorías → Mantenimi
     </view>
 
     <view id="V1.6" name="CRUD de Categorías de Activo" type="catalogo">
-      <entry_point>Explorador → botón "Gestionar categorías" (Módulo 1).</entry_point>
+      <entry_point>Explorador → botón "Categorías" (Módulo 1) · Configuración
+        → Catálogos → "Categorías de activos" (T2, acceso directo).</entry_point>
       <list_columns>nombre | descripción | código corto (prefijo) | estado
         (Activa/Inactiva) | contador de activos asociados</list_columns>
       <form_fields>nombre | descripción | código corto (prefijo, único) |
@@ -419,9 +420,10 @@ Decisiones de rol resueltas en esta sesión: **CRUD de Categorías → Mantenimi
           de arranque.</item>
       </rules>
       <roles>
-        <mantenimiento>CRUD completo.</mantenimiento>
-        <administrador>Solo lectura (y acceso directo desde T2 Configuración,
-          solo consulta).</administrador>
+        <mantenimiento>CRUD completo (desde el explorador de activos).</mantenimiento>
+        <administrador>CRUD completo (gestiona el catálogo desde Configuración
+          → Catálogos, acceso directo T2; RLS de categories admite
+          administrador desde 20261224000000).</administrador>
         <others>No acceden a la pantalla; el dropdown de categorías en V1.2
           muestra las activas.</others>
       </roles>

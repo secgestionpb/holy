@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
@@ -27,7 +27,7 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { Textarea } from '@/components/ui/textarea'
-import { useAuth } from '@/lib/auth-store'
+import { isAdmin, useAuth } from '@/lib/auth-store'
 import {
   createCategory,
   fetchAssets,
@@ -189,8 +189,12 @@ function CategoryDialog({
 
 export default function ActivosCategorias() {
   const roles = useAuth((s) => s.roles)
-  const canEdit = roles.includes('mantenimiento')
+  // Mantenimiento opera el catálogo desde el explorador; Administrador lo gestiona
+  // desde Configuración > Catálogos (ambos con escritura — ver RLS de categories).
+  const canEdit = roles.includes('mantenimiento') || isAdmin(roles)
   const navigate = useNavigate()
+  const location = useLocation()
+  const returnTo = (location.state as { from?: string } | null)?.from ?? '/app/activos'
 
   const [categories, setCategories] = useState<CategoryRow[]>([])
   const [assetCountByCategory, setAssetCountByCategory] = useState<Map<string, number>>(new Map())
@@ -251,9 +255,9 @@ export default function ActivosCategorias() {
           <p className="text-[14px] text-muted-foreground">
             El catálogo de categorías es operación del rol Mantenimiento.
           </p>
-          <Button variant="outline" className="mt-4" onClick={() => navigate('/app/activos')}>
+          <Button variant="outline" className="mt-4" onClick={() => navigate(returnTo)}>
             <ArrowLeft />
-            Volver al explorador
+            Volver
           </Button>
         </div>
       </main>
@@ -266,10 +270,10 @@ export default function ActivosCategorias() {
         <button
           type="button"
           className="inline-flex items-center gap-1.5 text-[13px] text-muted-foreground hover:text-foreground"
-          onClick={() => navigate('/app/activos')}
+          onClick={() => navigate(returnTo)}
         >
           <ArrowLeft className="size-3.5" />
-          Volver al explorador
+          {returnTo === '/app/configuracion' ? 'Volver a Configuración' : 'Volver al explorador'}
         </button>
 
         <div className="mt-4 flex flex-wrap items-end justify-between gap-4">
